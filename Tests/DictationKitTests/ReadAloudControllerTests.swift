@@ -314,16 +314,17 @@ final class ReadAloudControllerTests: XCTestCase {
 
     func testANewReadingReplacesTheOpenOne() async throws {
         let voice = FakeVoice()
-        voice.delayFor = { $0 == 0 ? 0 : 0.3 }
+        voice.delayFor = { $0 == 0 ? 0 : 5 }  // the second chunk never comes before the replacement
         let fakes = makeReadAloud(self, selection: .text(threeChunks), voice: voice)
         _ = await fakes.readAloud.readSelection()
         let first = try XCTUnwrap(fakes.readAloud.reading?.id)
-        try await Task.sleep(for: .milliseconds(50))  // its first chunk saved, the second on the way
-        XCTAssertEqual(fakes.store.reading(first)?.ready, 1)
+        let end = Date().addingTimeInterval(5)
+        while fakes.store.reading(first)?.ready != 1, Date() < end { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(fakes.store.reading(first)?.ready, 1, "its first chunk saved, the second on the way")
         voice.delayFor = nil
         _ = await fakes.readAloud.start(selection: "Something else to read.", app: nil)
         XCTAssertNotEqual(fakes.readAloud.reading?.id, first)
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(100))
         let old = try XCTUnwrap(fakes.store.reading(first))
         XCTAssertLessThan(old.ready, old.chunks.count, "its generation stopped; what was saved stays")
     }
