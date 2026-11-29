@@ -44,7 +44,11 @@ struct Reading: Codable, Equatable, Identifiable {
     var cost: Cost {
         var cost = Cost()
         for chunk in 0..<ready {
-            cost.total += cleanupCost.flatMap { $0.indices.contains(chunk) ? $0[chunk] : nil } ?? 0
+            if let cleanup = cleanupCost.flatMap({ $0.indices.contains(chunk) ? $0[chunk] : nil }) {
+                cost.total += cleanup
+            } else if cleanupCost != nil {
+                cost.estimated = true  // OpenRouter didn't say (a timeout): not counted, so the total isn't exact
+            }
             guard let voiceCost else {  // saved before costs were kept
                 cost.total += estimate(chunk)
                 cost.estimated = true
@@ -76,10 +80,14 @@ struct Reading: Codable, Equatable, Identifiable {
     }
 
     /// Chunk `chunk`'s voice cost landed: OpenRouter's, or (nil) the estimate.
-    mutating func setVoiceCost(_ chunk: Int, _ cost: Double?) {
+    mutating func setVoiceCost(_ chunk: Int, _ cost: Double?) { setVoiceCost(chunk, calls: [cost]) }
+
+    /// The same for a chunk that took several calls: their sum, each one OpenRouter never priced estimated.
+    mutating func setVoiceCost(_ chunk: Int, calls: [Double?]) {
         guard var costs = voiceCost, var guesses = estimated, costs.indices.contains(chunk), guesses.indices.contains(chunk) else { return }
-        costs[chunk] = cost ?? estimate(chunk)
-        guesses[chunk] = cost == nil
+        let estimate = estimate(chunk)
+        costs[chunk] = calls.reduce(0) { $0 + ($1 ?? estimate) }
+        guesses[chunk] = calls.contains { $0 == nil }
         voiceCost = costs
         estimated = guesses
     }
@@ -126,6 +134,8 @@ final class ReadingStore: ObservableObject {
         readings = readings.map { reading in
             var settled = reading
             settled.settleCosts()
+            // Saved, so a later prune (which reads the files again) doesn't bring the "…" back.
+            if settled != reading { JSONFile.save(settled, to: folder(reading.id).appendingPathComponent("reading.json"), pretty: true) }
             return settled
         }
     }

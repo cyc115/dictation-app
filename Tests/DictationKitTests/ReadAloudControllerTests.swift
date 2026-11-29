@@ -415,6 +415,25 @@ final class ReadAloudControllerTests: XCTestCase {
         XCTAssertEqual(fakes.store.last?.cost, reading.cost, "a replay calls nothing and adds nothing")
     }
 
+    /// Gemini answered too short and was asked again: both calls are paid for, so both are looked up.
+    func testATooShortAnswerAskedAgainCountsBothCalls() async throws {
+        let voice = FakeVoice(ReadAloudConfig.chinese) { call, text in
+            var parts = FakeVoice.audio(seconds: call == 0 ? 0.4 : Double(text.count) / 4)
+            parts[0] = .format(sampleRate: 24000, generationID: "gen-\(call)")
+            return .success(parts)
+        }
+        var asked: [String] = []
+        let fakes = makeReadAloud(self, selection: .text("今天的天气非常好，我们一起去公园散步吧。"), voice: voice,
+                                  voiceCost: { _, id in asked.append(id); return id == "gen-0" ? 0.001 : 0.002 })
+        _ = await fakes.readAloud.readSelection()
+        await waitForGeneration(fakes)
+        try await until { fakes.store.last.map { !$0.cost.pending } ?? false }
+        XCTAssertEqual(asked, ["gen-0", "gen-1"])
+        let reading = try XCTUnwrap(fakes.store.last)
+        XCTAssertEqual(reading.voiceCost?.first ?? nil, 0.003)
+        XCTAssertEqual(reading.generationIDs, ["gen-1"], "the answer read")
+    }
+
     func testAVoiceCostOpenRouterNeverGivesIsEstimated() async throws {
         let fakes = makeReadAloud(self, selection: .text("A short paragraph to read. And another sentence."), voiceCost: { _, _ in nil })
         _ = await fakes.readAloud.readSelection()

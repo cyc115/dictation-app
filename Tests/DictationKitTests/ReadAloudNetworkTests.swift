@@ -160,7 +160,7 @@ final class ReadAloudNetworkTests: XCTestCase {
         lookup.sleep = { waits.add($0) }
         let cost = await lookup.cost(of: "gen-abc")
         XCTAssertEqual(cost, 0.00123)
-        XCTAssertEqual(waits.all, [2, 3, 10], "at 2, 5 and 15 s")
+        XCTAssertEqual(waits.all.map { ($0 * 10).rounded() / 10 }, [2, 3, 10], "at 2, 5 and 15 s")
         let request = try XCTUnwrap(sent.all.last)
         XCTAssertEqual(request.httpMethod, "GET")
         XCTAssertEqual(request.url?.absoluteString, "https://openrouter.ai/api/v1/generation?id=gen-abc")

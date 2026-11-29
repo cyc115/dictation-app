@@ -49,6 +49,14 @@ final class ReadAloudUITests: XCTestCase {
         XCTAssertEqual(pill.speedChip.text, "1.1×")
     }
 
+    /// While preparing the chip is hidden, and a click where it will be does nothing.
+    func testTheHiddenSpeedChipTakesNoClicks() {
+        let pill = ReaderPillView(onClose: {}, onBack: {}, onToggle: {}, onNext: {})
+        pill.apply(ReaderState(count: 2, at: 0).look(at: 0, level: 0, progress: 0, reduceMotion: false))
+        XCTAssertTrue(pill.speedChip.isHidden)
+        XCTAssertNil(pill.speedChip.hitTest(NSPoint(x: pill.speedChip.frame.midX, y: pill.speedChip.frame.midY)))
+    }
+
     func testTheRealPillDrivesTheReading() async throws {
         let fakes = makeReadAloud(self, selection: .text("A short paragraph to read. And another sentence."))
         _ = await fakes.readAloud.readSelection()

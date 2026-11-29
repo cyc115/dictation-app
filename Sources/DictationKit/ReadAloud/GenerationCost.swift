@@ -17,7 +17,8 @@ struct GenerationCost {
         let started = Date()
         var waited: TimeInterval = 0, problem = "no answer"
         for at in attempts {
-            await sleep(max(at - waited, 0))
+            // Timed from the start, so a slow request doesn't push the later tries back.
+            await sleep(max(at - max(waited, Date().timeIntervalSince(started)), 0))
             waited = at
             guard !Task.isCancelled else { return nil }
             var url = URLComponents(url: OpenRouter.generationEndpoint, resolvingAgainstBaseURL: false)

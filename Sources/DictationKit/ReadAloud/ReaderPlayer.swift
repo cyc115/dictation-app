@@ -309,7 +309,12 @@ final class EngineOutput: ReaderOutput {
     private let node = AVAudioPlayerNode()
     /// Between the player and the mixer: the speed chip, pitch kept.
     private let timePitch = AVAudioUnitTimePitch()
-    var rate: Float = 1 { didSet { timePitch.rate = rate } }
+    var rate: Float = 1 {
+        didSet {
+            timePitch.rate = rate
+            timePitch.bypass = rate == 1  // at 1× the audio goes through untouched
+        }
+    }
     private var format: AVAudioFormat?
     private let lock = NSLock()
     private var shownLevel: Float = 0
@@ -322,6 +327,7 @@ final class EngineOutput: ReaderOutput {
     init() {
         engine.attach(node)
         engine.attach(timePitch)
+        timePitch.bypass = true  // 1× until the chip says otherwise
         // A new output device stops the engine and drops the scheduled buffers.
         configurationChanges = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine,
                                                                       queue: .main) { [weak self] _ in

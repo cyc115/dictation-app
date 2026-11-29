@@ -535,10 +535,20 @@ final class ReadingStoreTests: XCTestCase {
         store.save(pending)
         XCTAssertTrue(store.reading(pending.id)?.cost.pending ?? false)
         let relaunched = ReadingStore(directory: dir)
+        relaunched.prune()  // the tab shown: the files read again, and the estimate kept
         let settled = relaunched.reading(pending.id)?.cost
         XCTAssertEqual(settled?.total ?? 0, 8 * 11.25 / 1_000_000, accuracy: 1e-12)
         XCTAssertEqual(settled?.estimated, true)
         XCTAssertEqual(settled?.pending, false)
+    }
+
+    /// A cleanup OpenRouter didn't price (it timed out) isn't counted, so the total is marked ~.
+    func testAnUnpricedCleanupMarksTheTotalAsNotExact() {
+        var partial = reading(chunks: 1)
+        partial.cleaned = ["Chunk 1."]
+        partial.durations = [1]
+        partial.addCosts(cleanup: nil, voice: 0.001, estimated: false)
+        XCTAssertEqual(partial.cost.label, "~$0.0010")
     }
 
     func testAReadingStoppedPartWayKnowsHowFarItGot() {

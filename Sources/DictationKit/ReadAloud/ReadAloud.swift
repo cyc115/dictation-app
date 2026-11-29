@@ -245,17 +245,17 @@ final class ReadAloud {
                 return stopEarly(after: index + 1, reading: &reading)
             case .failed(let error, _):
                 return voiceFailed(error, chunk: index, reading: &reading)
-            case .spoken(let seconds, let generationID, let saved):
+            case .spoken(let seconds, let generationIDs, let saved):
                 if !saved {
                     unsaved.insert(index)
                     log.error("chunk \(index + 1): its audio couldn't be saved; kept in memory, so it won't replay")
                 }
                 reading.cleaned.append(text)
                 reading.durations.append(seconds)
-                reading.generationIDs.append(generationID ?? "")
-                if let generationID, !generationID.isEmpty {
+                reading.generationIDs.append(generationIDs.last ?? "")
+                if !generationIDs.isEmpty {
                     reading.addCosts(cleanup: cleaned.cost, voice: nil, estimated: false)
-                    lookUpCost(of: reading.id, chunk: index, generationID: generationID, apiKey: apiKey)
+                    lookUpCost(of: reading.id, chunk: index, generationIDs: generationIDs, apiKey: apiKey)
                 } else {
                     reading.addCosts(cleanup: cleaned.cost, voice: reading.estimate(index), estimated: true)
                 }
@@ -269,7 +269,8 @@ final class ReadAloud {
 
     private enum Spoken {
         /// `saved`: its file has every frame, so it can be let go of and read back.
-        case spoken(seconds: TimeInterval, generationID: String?, saved: Bool)
+        /// `generationIDs`: every call it took (a too-short answer asked again is paid for too).
+        case spoken(seconds: TimeInterval, generationIDs: [String], saved: Bool)
         /// `played`: seconds of it already handed to the player (a stream that broke part-way), so it isn't asked again.
         case failed(Error, played: TimeInterval)
     }
@@ -315,7 +316,9 @@ final class ReadAloud {
                        + String(format: "%.1f s", expected) + (!streams && retry ? "; asking again" : ""))
             if !streams, retry {
                 let again = await speak(text, chunk: chunk, reading: reading, voice: voice, retry: false)
-                if case .spoken = again { return again }
+                if case .spoken(let seconds, let ids, let saved) = again {
+                    return .spoken(seconds: seconds, generationIDs: [generationID].compactMap { $0 }.filter { !$0.isEmpty } + ids, saved: saved)
+                }
                 guard !Task.isCancelled else { return again }
             }
         }
@@ -326,7 +329,8 @@ final class ReadAloud {
         writer?.close()
         guard frames > 0 else { return .failed(VoiceError(message: "no audio"), played: 0) }
         if chunk == 0 { firstAudioArrived() }
-        return .spoken(seconds: seconds, generationID: generationID, saved: !saveFailed && writer?.frames == AVAudioFramePosition(frames))
+        return .spoken(seconds: seconds, generationIDs: [generationID].compactMap { $0 }.filter { !$0.isEmpty },
+                       saved: !saveFailed && writer?.frames == AVAudioFramePosition(frames))
     }
 
     /// Fewer seconds than this for `text` looks like a skipped passage: 1 s per 25 English / 7 Chinese chars.
@@ -367,12 +371,13 @@ final class ReadAloud {
     /// Asks OpenRouter what chunk `chunk`'s voice call cost, in the background (never on the playback
     /// path; its record lags, so `GenerationCost` waits and retries), and saves it, or the estimate.
     /// It carries on if the pill closes; a deleted reading isn't brought back.
-    private func lookUpCost(of id: UUID, chunk: Int, generationID: String, apiKey: String) {
+    private func lookUpCost(of id: UUID, chunk: Int, generationIDs: [String], apiKey: String) {
         let lookUp = parts.voiceCost
         Task { [weak self] in
-            let cost = await lookUp(apiKey, generationID)
+            var found: [Double?] = []
+            for generationID in generationIDs { found.append(await lookUp(apiKey, generationID)) }
             guard let self, var saved = self.store.reading(id) else { return }
-            saved.setVoiceCost(chunk, cost)
+            saved.setVoiceCost(chunk, calls: found)
             self.store.save(saved)
             if self.reading?.id == id { self.reading?.takeCosts(from: saved) }
         }

@@ -45,7 +45,8 @@ struct SpeechCleaner: SpeechCleaning {
         case .success(let (data, status)):
             let json = OpenRouter.json(data)
             if let text = OpenRouter.content(json, status: status)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
-                let cost = OpenRouter.Usage(json).map(\.cost)
+                // `usage.cost` only when OpenRouter sent one (`Usage` reads a missing one as 0).
+                let cost = ((json?["usage"] as? [String: Any])?["cost"] as? NSNumber)?.doubleValue
                 log.info("cleanup \(model.name): \(chunk.count) chars → \(text.count) in \(took)" + (cost.map { String(format: ", $%.6f", $0) } ?? ""))
                 return Cleaned(text: text, cost: cost)
             }
