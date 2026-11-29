@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum MainTab: String, CaseIterable, Identifiable {
-    case home, history, corrections, vocabulary, commands, settings
+    case home, history, corrections, vocabulary, commands, readAloud, settings
 
     var id: String { rawValue }
 
@@ -13,6 +13,7 @@ enum MainTab: String, CaseIterable, Identifiable {
         case .corrections: return "Corrections"
         case .vocabulary: return "Vocabulary"
         case .commands: return "Commands"
+        case .readAloud: return "Read Aloud"
         case .settings: return "Settings"
         }
     }
@@ -24,6 +25,7 @@ enum MainTab: String, CaseIterable, Identifiable {
         case .corrections: return "Search corrections"
         case .vocabulary: return "Search vocabulary"
         case .commands: return "Search commands"
+        case .readAloud: return "Search readings"
         case .home, .settings: return nil
         }
     }
@@ -35,12 +37,13 @@ enum MainTab: String, CaseIterable, Identifiable {
         case .corrections: return "pencil.line"
         case .vocabulary: return "character.book.closed"
         case .commands: return "chevron.forward.square"
+        case .readAloud: return "speaker.wave.2"
         case .settings: return "gearshape"
         }
     }
 }
 
-/// The app window: sidebar with Home (insights), History, Corrections, Vocabulary, Commands and Settings.
+/// The app window: sidebar with Home (insights), History, Corrections, Vocabulary, Commands, Read Aloud and Settings.
 final class MainWindowController {
     private var window: NSWindow?
     private let selection = TabSelection()
@@ -89,6 +92,8 @@ struct MainView: View {
     @State private var visited: Set<MainTab> = []
     @State private var searches: [MainTab: String] = [:]
     @State private var pages = Dictionary(uniqueKeysWithValues: MainTab.allCases.map { ($0, KeptPage()) })
+    /// Read Aloud is listed while `read-aloud` is on or there are readings.
+    @State private var readAloudListed = false
 
     init(selection: TabSelection, services: AppServices) {
         self.selection = selection
@@ -100,13 +105,16 @@ struct MainView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(MainTab.allCases, selection: Binding(get: { selection.tab }, set: { if let t = $0 { selection.tab = t } })) { tab in
+            List(MainTab.allCases.filter { $0 != .readAloud || readAloudListed }, selection: Binding(get: { selection.tab }, set: { if let t = $0 { selection.tab = t } })) { tab in
                 // .tag last: List matches rows to the selection by the outermost view's tag.
                 Label(tab.title, systemImage: tab.icon)
                     .badge(tab == .corrections ? history.corrections.count : 0)
                     .tag(tab)
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
+            .onAppear(perform: listReadAloud)
+            .onReceive(settings.objectWillChange) { DispatchQueue.main.async(execute: listReadAloud) }  // sent before the change
+            .onReceive(services.readAloud.store.$readings) { _ in DispatchQueue.main.async(execute: listReadAloud) }
             .safeAreaInset(edge: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Version \(AppVersion.current.version)").font(.caption.weight(.medium))
@@ -147,6 +155,11 @@ struct MainView: View {
         }
     }
 
+    private func listReadAloud() {
+        let listed = settings.isOn(Command.readAloud) || !services.readAloud.store.readings.isEmpty
+        if listed != readAloudListed { readAloudListed = listed }
+    }
+
     @ViewBuilder private func page(_ tab: MainTab) -> some View {
         switch tab {
         case .home: HomeView(settings: settings, history: history, insights: services.insights)
@@ -164,6 +177,7 @@ struct MainView: View {
             .onTabShown { services.intake.tabShown() }
         case .commands: CommandsView(mode: services.commands, settings: settings, history: history,
                                      search: searches[.commands, default: ""], onOpenSettings: { selection.tab = .settings })
+        case .readAloud: ReadAloudView(store: services.readAloud.store, readAloud: services.readAloud, search: searches[.readAloud, default: ""])
         case .settings: SettingsView(services: services, onShowCommands: { selection.tab = .commands },
                                      onShowVocabulary: { selection.tab = .vocabulary })
         }

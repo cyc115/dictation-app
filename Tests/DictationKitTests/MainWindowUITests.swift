@@ -11,11 +11,30 @@ final class SidebarTests: XCTestCase {
         for tab in MainTab.allCases {
             let selection = TabSelection()
             selection.tab = tab
-            let hosted = HostedView(MainView(selection: selection, services: makeServices(self)), size: NSSize(width: 860, height: 620))
+            let services = makeServices(self)
+            services.settings.setOn(true, builtIn: Command.readAloud)  // every tab listed
+            let hosted = HostedView(MainView(selection: selection, services: services), size: NSSize(width: 860, height: 620))
             let sidebar = hosted.elements { $0.object is NSTableView }.first?.object as? NSTableView
             XCTAssertEqual(sidebar?.numberOfRows, MainTab.allCases.count)
             XCTAssertEqual(sidebar?.selectedRow, MainTab.allCases.firstIndex(of: tab), "\(tab.title) row highlighted")
         }
+    }
+
+    /// Read Aloud is listed only while read-aloud is on (it ships off) or there are saved readings.
+    func testReadAloudIsListedWhileItsOnOrHasReadings() {
+        let services = makeServices(self)
+        let hosted = host(MainView(selection: TabSelection(), services: services), size: NSSize(width: 860, height: 620))
+        func rows() -> Int? {
+            hosted.settle()
+            return (hosted.elements { $0.object is NSTableView }.first?.object as? NSTableView)?.numberOfRows
+        }
+        XCTAssertEqual(rows(), MainTab.allCases.count - 1)
+        services.settings.setOn(true, builtIn: Command.readAloud)
+        XCTAssertEqual(rows(), MainTab.allCases.count)
+        services.settings.setOn(false, builtIn: Command.readAloud)
+        XCTAssertEqual(rows(), MainTab.allCases.count - 1)
+        services.readAloud.store.save(Reading(id: UUID(), date: Date(), selection: "Hi.", chunks: ["Hi."], model: "m", voice: "v"))
+        XCTAssertEqual(rows(), MainTab.allCases.count, "readings to replay")
     }
 }
 
