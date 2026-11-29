@@ -68,14 +68,15 @@ final class ReadingStore: ObservableObject {
         readings.removeAll { $0.id == id }
     }
 
-    /// Reads the folder again, deleting readings older than `keepFor` (at launch and after each new reading).
-    func prune() {
+    /// Reads the folder again, deleting readings older than `keepFor` (at launch and after each new
+    /// reading), except `keeping` (the one open in the pill).
+    func prune(keeping: UUID? = nil) {
         let folders = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         let cutoff = now().addingTimeInterval(-ReadAloudConfig.keepFor)
         var kept: [Reading] = []
         for folder in folders where folder.hasDirectoryPath || (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
             guard let reading = JSONFile.read(Reading.self, from: folder.appendingPathComponent("reading.json")) else { continue }
-            if reading.date < cutoff {
+            if reading.date < cutoff, reading.id != keeping {
                 try? FileManager.default.removeItem(at: folder)
             } else {
                 kept.append(reading)

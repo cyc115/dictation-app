@@ -421,6 +421,18 @@ final class ReadingStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: reopened.folder(stale.id).path))
     }
 
+    func testThePruneSparesTheReadingOpenInThePill() {
+        let dir = makeTempURL(self, "Readings")
+        let now = Date()
+        let store = ReadingStore(directory: dir, now: { now })
+        let open = reading(now.addingTimeInterval(-8 * 24 * 3600))
+        store.save(open)
+        store.prune(keeping: open.id)
+        XCTAssertEqual(store.readings.map(\.id), [open.id])
+        store.prune()
+        XCTAssertEqual(store.readings, [])
+    }
+
     func testAudioIsSavedAsAACAndReadBack() throws {
         let store = ReadingStore(directory: makeTempURL(self, "Readings"))
         let saved = reading()

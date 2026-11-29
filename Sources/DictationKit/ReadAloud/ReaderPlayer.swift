@@ -194,7 +194,7 @@ final class ReaderPlayer {
     /// Lets go of chunk `index`'s audio (it's saved; it comes back through `append` and `finishChunk`).
     /// Never the chunk playing or the one being queued.
     func release(_ index: Int) {
-        guard chunks.indices.contains(index), index != chunk, index != cursor.chunk else { return }
+        guard chunks.indices.contains(index), index < chunk || index > cursor.chunk else { return }
         chunks[index] = []
         complete[index] = false
     }

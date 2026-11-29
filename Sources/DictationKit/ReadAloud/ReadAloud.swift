@@ -58,6 +58,8 @@ final class ReadAloud {
     /// one is dropped.
     private var decoding: Set<Int> = []
     private var opened = 0
+    /// Chunks whose file didn't save (a full disk, the encoder failing): kept in memory, never read back.
+    private var unsaved: Set<Int> = []
 
     /// Not tied to the main actor, so `AppServices` (and tests) can make it anywhere; everything else runs on main.
     nonisolated init(store: ReadingStore, parts: Parts, log: CloudLog = .readAloud) {
@@ -132,6 +134,9 @@ final class ReadAloud {
         keepInMemory(around: 0)
         return CommandResult(ok: true, message: "Replaying")
     }
+
+    /// The tab's prune: never the reading open in the pill, whose files a replay is still reading.
+    func prune() { store.prune(keeping: reading?.id) }
 
     /// The tab's delete: an open reading closes first, so its generation can't save it back.
     func delete(_ id: UUID) {
@@ -222,7 +227,11 @@ final class ReadAloud {
                 return stopEarly(after: index + 1, reading: &reading)
             case .failed(let error, _):
                 return voiceFailed(error, chunk: index, reading: &reading)
-            case .spoken(let seconds, let generationID):
+            case .spoken(let seconds, let generationID, let saved):
+                if !saved {
+                    unsaved.insert(index)
+                    log.error("chunk \(index + 1): its audio couldn't be saved; kept in memory, so it won't replay")
+                }
                 reading.cleaned.append(text)
                 reading.durations.append(seconds)
                 reading.generationIDs.append(generationID ?? "")
@@ -232,11 +241,12 @@ final class ReadAloud {
                 keepInMemory(around: player.chunk)  // a chunk generated well ahead goes back to disk until it's near
             }
         }
-        store.prune()
+        store.prune(keeping: self.reading?.id)
     }
 
     private enum Spoken {
-        case spoken(seconds: TimeInterval, generationID: String?)
+        /// `saved`: its file has every frame, so it can be let go of and read back.
+        case spoken(seconds: TimeInterval, generationID: String?, saved: Bool)
         /// `played`: seconds of it already handed to the player (a stream that broke part-way), so it isn't asked again.
         case failed(Error, played: TimeInterval)
     }
@@ -248,9 +258,11 @@ final class ReadAloud {
         let streams = voice.voice.streams
         var rate = OpenRouterVoice.defaultSampleRate, generationID: String?
         var writer: ChunkWriter?, held: [AVAudioPCMBuffer] = [], frames = 0
+        var saveFailed = false
         func save(_ buffer: AVAudioPCMBuffer) {
             if writer == nil { writer = try? store.writer(for: reading.id, chunk: chunk, sampleRate: rate) }
-            try? writer?.write(buffer)
+            do { try writer?.write(buffer) } catch { saveFailed = true }
+            if writer == nil { saveFailed = true }
         }
         do {
             for try await part in voice.speak(text) {
@@ -291,7 +303,7 @@ final class ReadAloud {
         writer?.close()
         guard frames > 0 else { return .failed(VoiceError(message: "no audio"), played: 0) }
         if chunk == 0 { firstAudioArrived() }
-        return .spoken(seconds: seconds, generationID: generationID)
+        return .spoken(seconds: seconds, generationID: generationID, saved: !saveFailed && writer?.frames == AVAudioFramePosition(frames))
     }
 
     /// Fewer seconds than this for `text` looks like a skipped passage: 1 s per 25 English / 7 Chinese chars.
@@ -336,7 +348,7 @@ final class ReadAloud {
     private func keepInMemory(around chunk: Int) {
         guard let reading else { return }
         let saved = min(reading.ready, player.count), keep = [chunk, chunk + 1]
-        for index in 0..<saved where !keep.contains(index) && player.isLoaded(index) { player.release(index) }
+        for index in 0..<saved where !keep.contains(index) && !unsaved.contains(index) && player.isLoaded(index) { player.release(index) }
         for index in keep where index < saved && !player.isLoaded(index) && !decoding.contains(index) {
             decoding.insert(index)
             let id = reading.id, opened = self.opened, store = self.store, decode = self.decode
@@ -344,7 +356,8 @@ final class ReadAloud {
                 let buffers = await decode(store, id, index)
                 guard let self, self.opened == opened else { return }  // closed, or another reading since
                 self.decoding.remove(index)
-                guard !self.player.isLoaded(index) else { return }
+                // Playback moved on meanwhile (quick ⏭/⏮): not needed now; the next move decodes it again.
+                guard index == self.player.chunk || index == self.player.chunk + 1, !self.player.isLoaded(index) else { return }
                 for buffer in buffers { self.player.append(buffer, chunk: index) }
                 self.player.finishChunk(index)
             }
@@ -377,6 +390,7 @@ final class ReadAloud {
         if let id = reading?.id, store.reading(id)?.ready == 0 { store.delete(id) }
         opened += 1
         decoding = []
+        unsaved = []
         player.close()
         state?.closed()
         state = nil

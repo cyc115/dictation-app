@@ -33,7 +33,7 @@ struct ReadAloudView: View {
             }
         }
         .formStyle(.grouped)
-        .onTabShown { store.prune() }
+        .onTabShown { readAloud.prune() }
     }
 
     /// Readings whose text, app or voice has `search` in it.
