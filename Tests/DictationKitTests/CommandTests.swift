@@ -458,6 +458,42 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(ran, [])
     }
 
+    /// The decider never sees a built-in that's off, so "Read this." with read-aloud off found nothing:
+    /// its words say which command it was, and that it's off. An unrelated phrase is still not found.
+    @MainActor
+    func testWordsOfABuiltInThatsOffSayItsOff() async {
+        let log = EventLog()
+        let mode = makeMode(CommandDecision(command: nil, confidence: 1), log: log)
+        let run = await mode.handle("Read this.", apiKey: "k")
+        XCTAssertNil(run.command)
+        XCTAssertFalse(run.ok)
+        XCTAssertEqual(run.result, "read-aloud is off. Turn it on in Commands.")
+        XCTAssertEqual(run.message.title, "read-aloud is off. Turn it on in Commands.")
+        XCTAssertEqual(run.message.tone, .failed)
+        let replay = await mode.handle("REPLAY LAST READING please", apiKey: "k")
+        XCTAssertEqual(replay.result, "replay-reading is off. Turn it on in Commands.", "case ignored")
+        let unrelated = await mode.handle("open the pod bay doors", apiKey: "k")
+        XCTAssertEqual(unrelated.result, "Command not found")
+        XCTAssertNil(mode.offBuiltIn(askedFor: "make it brighter"), "brightness is on: no hint")
+        XCTAssertEqual(ran, [])
+    }
+
+    /// With read-aloud on, "Read this." goes to the decider and runs what it picks.
+    @MainActor
+    func testWordsOfABuiltInThatsOnGoToTheDecider() async {
+        let log = EventLog()
+        let mode = makeMode(CommandDecision(command: "read-aloud", confidence: 0.9), log: log)
+        mode.isOn = { _ in true }
+        var read = 0
+        mode.system[Command.readAloud.name] = { _, _ in read += 1; return CommandResult(ok: true, message: "Reading") }
+        let run = await mode.handle("Read this.", apiKey: "k")
+        XCTAssertEqual(log.events.first?.hasPrefix("decide: Read this. among "), true)
+        XCTAssertEqual(run.command, "read-aloud")
+        XCTAssertEqual(run.result, "Reading")
+        XCTAssertEqual(read, 1)
+        XCTAssertNil(mode.offBuiltIn(askedFor: "Read this."))
+    }
+
     @MainActor
     func testADeciderErrorIsTheResult() async {
         let mode = makeMode(CommandDecision(command: nil, confidence: 0))

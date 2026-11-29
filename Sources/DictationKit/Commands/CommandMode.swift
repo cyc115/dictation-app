@@ -98,6 +98,9 @@ final class CommandMode {
                 run.command = name
                 run.choice = decision.choice
                 record(await perform(name, choice: decision.choice, said: said, apiKey: apiKey, among: commands), in: &run)
+            } else if let off = offBuiltIn(askedFor: said) {
+                // The decider never sees a built-in that's off: say so rather than "not found".
+                run.result = Self.offMessage(off)
             } else {
                 run.result = "Command not found"
             }
@@ -126,12 +129,22 @@ final class CommandMode {
         if !result.ok { log.add(run, details: result.details) }
     }
 
+    /// What a built-in that's off says instead of running.
+    static func offMessage(_ name: String) -> String { "\(name) is off. Turn it on in Commands." }
+
+    /// The built-in that's off whose words (`Command.builtInWordList`, first match in its order) are in
+    /// `said`, ignoring case; nil when none. No model: "Read this." with read-aloud off.
+    func offBuiltIn(askedFor said: String) -> String? {
+        let off = Set(Command.builtIn.filter { !isOn($0) }.map(\.name))
+        return Command.builtInWordList.first { off.contains($0.command) && said.range(of: $0.word, options: .caseInsensitive) != nil }?.command
+    }
+
     /// `apiKey`: nil when it's run again from History, which doesn't create.
     @MainActor
     private func perform(_ name: String, choice: String?, said: String, apiKey: String?, among commands: [Command]) async -> CommandResult {
         // A built-in switched off since (History's ↻, "repeat") runs nothing.
         if let builtIn = Command.builtIn.first(where: { $0.name == name }), !isOn(builtIn) {
-            return CommandResult(ok: false, message: "\(name) is off. Turn it on in Commands.")
+            return CommandResult(ok: false, message: Self.offMessage(name))
         }
         switch name {
         case Command.pressReturn.name:
