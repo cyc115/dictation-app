@@ -73,28 +73,27 @@ struct Command: Hashable {
                                        choices: [], script: nil, defaultOn: false)
     static let builtIn = [pressReturn, again, create, fix, openApp, brightness, volume, lockScreen, media, openWebsite, switchApp, askMuse,
                           readAloud, replayReading]
-    /// Words the built-ins are asked with, for the speech model (`CommandMode.speechContext`): the
-    /// ones it got wrong ("Presenter", "Increase fitness", "focus on news") come first.
-    static let builtInWords = ["press Enter", "send", "brightness", "increase brightness", "reduce brightness", "lower brightness",
-                               "Muse", "ask Muse", "open", "switch to", "volume", "mute", "play music", "pause", "next track",
-                               "lock the screen", "go to", "create a command", "fix", "repeat",
-                               "回车", "发送", "亮度", "音量", "声音", "打开", "切换到",
-                               "read this", "read it to me", "read aloud", "replay last reading", "朗读", "读一下", "重播"]
-    /// Which built-in each of `builtInWords` asks for, so one turned off takes its words out of the
-    /// speech model's context too (`builtInWords(isOn:)`).
-    static let wordsOf: [String: [String]] = [
-        pressReturn.name: ["press Enter", "send", "回车", "发送"], again.name: ["repeat"], create.name: ["create a command"],
-        fix.name: ["fix"], openApp.name: ["open", "打开"],
-        brightness.name: ["brightness", "increase brightness", "reduce brightness", "lower brightness", "亮度"],
-        volume.name: ["volume", "mute", "音量", "声音"], lockScreen.name: ["lock the screen"], media.name: ["play music", "pause", "next track"],
-        openWebsite.name: ["go to"], switchApp.name: ["switch to", "切换到"], askMuse.name: ["Muse", "ask Muse"],
-        readAloud.name: ["read this", "read it to me", "read aloud", "朗读", "读一下"], replayReading.name: ["replay last reading", "重播"],
+    /// Words the built-ins are asked with, for the speech model (`CommandMode.speechContext`), each with
+    /// the built-in it asks for, so one switched off takes its words out too. The ones the model got
+    /// wrong ("Presenter", "Increase fitness", "focus on news") come first. The one list of them.
+    static let builtInWordList: [(word: String, command: String)] = [
+        ("press Enter", pressReturn.name), ("send", pressReturn.name), ("brightness", brightness.name),
+        ("increase brightness", brightness.name), ("reduce brightness", brightness.name), ("lower brightness", brightness.name),
+        ("Muse", askMuse.name), ("ask Muse", askMuse.name), ("open", openApp.name), ("switch to", switchApp.name),
+        ("volume", volume.name), ("mute", volume.name), ("play music", media.name), ("pause", media.name), ("next track", media.name),
+        ("lock the screen", lockScreen.name), ("go to", openWebsite.name), ("create a command", create.name), ("fix", fix.name),
+        ("repeat", again.name),
+        ("回车", pressReturn.name), ("发送", pressReturn.name), ("亮度", brightness.name), ("音量", volume.name), ("声音", volume.name),
+        ("打开", openApp.name), ("切换到", switchApp.name),
+        ("read this", readAloud.name), ("read it to me", readAloud.name), ("read aloud", readAloud.name),
+        ("replay last reading", replayReading.name), ("朗读", readAloud.name), ("读一下", readAloud.name), ("重播", replayReading.name),
     ]
+    static let builtInWords = builtInWordList.map(\.word)
 
     /// `builtInWords` without the words of the built-ins that are off.
     static func builtInWords(isOn: (Command) -> Bool) -> [String] {
-        let off = Set(builtIn.filter { !isOn($0) }.flatMap { wordsOf[$0.name] ?? [] })
-        return builtInWords.filter { !off.contains($0) }
+        let off = Set(builtIn.filter { !isOn($0) }.map(\.name))
+        return builtInWordList.filter { !off.contains($0.command) }.map(\.word)
     }
 
     /// Brightness's and volume's choices: change it by some ("+10": a bit brighter), or set it ("50": half).

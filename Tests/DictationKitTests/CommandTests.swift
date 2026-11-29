@@ -694,10 +694,17 @@ final class CommandTests: XCTestCase {
 
     /// Every word the built-ins are asked with belongs to one, so turning it off takes them all.
     func testEveryBuiltInWordBelongsToABuiltIn() {
-        let owned = Set(Command.wordsOf.values.flatMap { $0 })
-        XCTAssertEqual(Set(Command.builtInWords), owned)
-        XCTAssertTrue(Set(Command.wordsOf.keys).isSubset(of: Set(Command.builtIn.map(\.name))))
+        XCTAssertTrue(Set(Command.builtInWordList.map(\.command)).isSubset(of: Set(Command.builtIn.map(\.name))))
+        XCTAssertEqual(Command.builtInWords, ["press Enter", "send", "brightness", "increase brightness", "reduce brightness", "lower brightness",
+                                              "Muse", "ask Muse", "open", "switch to", "volume", "mute", "play music", "pause", "next track",
+                                              "lock the screen", "go to", "create a command", "fix", "repeat",
+                                              "回车", "发送", "亮度", "音量", "声音", "打开", "切换到",
+                                              "read this", "read it to me", "read aloud", "replay last reading", "朗读", "读一下", "重播"],
+                       "the misheard ones first, in this order")
         XCTAssertEqual(Command.builtInWords(isOn: { _ in true }), Command.builtInWords, "the order kept")
+        XCTAssertEqual(Command.builtInWords(isOn: { $0.name != Command.readAloud.name }),
+                       Command.builtInWords.filter { !["read this", "read it to me", "read aloud", "朗读", "读一下"].contains($0) },
+                       "read-aloud's words out, the rest in order")
     }
 
     @MainActor
