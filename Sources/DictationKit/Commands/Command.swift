@@ -25,6 +25,9 @@ struct Command: Hashable {
     let choices: [Choice]
     /// The script; nil for a built-in command.
     let script: URL?
+    /// A built-in that's on until you turn it off in the Commands tab; false: off until you turn it
+    /// on (`AppSettings.isOn`). Scripts are turned on and off by folder instead (`setEnabled`).
+    var defaultOn = true
 
     static let pressReturn = Command(name: "return", summary: "Press Return (send) in the front app", choices: [], script: nil)
     /// Its summary is read by the writer too: a longer one ("Do the last thing again: …, whichever
@@ -69,6 +72,21 @@ struct Command: Hashable {
                                "Muse", "ask Muse", "open", "switch to", "volume", "mute", "play music", "pause", "next track",
                                "lock the screen", "go to", "create a command", "fix", "repeat",
                                "回车", "发送", "亮度", "音量", "声音", "打开", "切换到"]
+    /// Which built-in each of `builtInWords` asks for, so one turned off takes its words out of the
+    /// speech model's context too (`builtInWords(isOn:)`).
+    static let wordsOf: [String: [String]] = [
+        pressReturn.name: ["press Enter", "send", "回车", "发送"], again.name: ["repeat"], create.name: ["create a command"],
+        fix.name: ["fix"], openApp.name: ["open", "打开"],
+        brightness.name: ["brightness", "increase brightness", "reduce brightness", "lower brightness", "亮度"],
+        volume.name: ["volume", "mute", "音量", "声音"], lockScreen.name: ["lock the screen"], media.name: ["play music", "pause", "next track"],
+        openWebsite.name: ["go to"], switchApp.name: ["switch to", "切换到"], askMuse.name: ["Muse", "ask Muse"],
+    ]
+
+    /// `builtInWords` without the words of the built-ins that are off.
+    static func builtInWords(isOn: (Command) -> Bool) -> [String] {
+        let off = Set(builtIn.filter { !isOn($0) }.flatMap { wordsOf[$0.name] ?? [] })
+        return builtInWords.filter { !off.contains($0) }
+    }
 
     /// Brightness's and volume's choices: change it by some ("+10": a bit brighter), or set it ("50": half).
     static func levels(more: String, less: String, none: String) -> [Choice] {
@@ -130,12 +148,13 @@ struct Command: Hashable {
         return nil
     }
 
-    /// The built-in commands (open's choices: `apps`; switch-app's: `running`), then the folder's
-    /// scripts by name (one named like a built-in is skipped).
+    /// The built-in commands that are on (`isOn`; open's choices: `apps`; switch-app's: `running`),
+    /// then the folder's scripts by name (one named like a built-in is skipped). A built-in that's off
+    /// isn't here, so nothing that picks, fixes or writes a command sees it.
     static func all(in folder: URL, apps: [String] = installedApps().keys.sorted(),
-                    running: [String] = SwitchApp.running().keys.sorted()) -> [Command] {
+                    running: [String] = SwitchApp.running().keys.sorted(), isOn: (Command) -> Bool = { $0.defaultOn }) -> [Command] {
         func appChoices(_ apps: [String]) -> [Choice] { apps.prefix(maxApps).map { Choice(value: $0, meaning: $0) } + [noApp] }
-        let commands = builtIn.map { $0 == openApp ? $0.with(choices: appChoices(apps)) : $0 == switchApp ? $0.with(choices: appChoices(running)) : $0 }
+        let commands = builtIn.filter(isOn).map { $0 == openApp ? $0.with(choices: appChoices(apps)) : $0 == switchApp ? $0.with(choices: appChoices(running)) : $0 }
             + scripts(in: folder).filter { script in !builtIn.contains { $0.name == script.name } }
         let fixable = commands.filter { $0 != fix }.map { Choice(value: $0.name, meaning: $0.summary) }
         return commands.map { $0 == fix ? $0.with(choices: fixable + [noCommand]) : $0 }
@@ -143,7 +162,7 @@ struct Command: Hashable {
 
     /// The same command with other choices.
     func with(choices: [Choice]) -> Command {
-        Command(name: name, summary: summary, choices: choices, script: script)
+        Command(name: name, summary: summary, choices: choices, script: script, defaultOn: defaultOn)
     }
 
     /// Open's and switch-app's choices are the apps on this Mac, not fixed ones.

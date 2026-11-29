@@ -26,7 +26,9 @@ struct CommandsView: View {
     var body: some View {
         let usage = Usage(history.commands)
         let yours = sorted(matching(list.commands.filter { $0.script != nil } + list.disabled), usage)
-        let builtIn = matching(list.commands.filter { $0.script == nil })
+        // Every built-in, on or off; the ones on as command mode sees them (open's apps filled in).
+        let on = Dictionary(list.commands.filter { $0.script == nil }.map { ($0.name, $0) }) { first, _ in first }
+        let builtIn = matching(Command.builtIn.map { on[$0.name] ?? $0 })
         Form {
             if !settings.commandModeOn {
                 Section {
@@ -75,8 +77,9 @@ struct CommandsView: View {
             }
             Section("Built in (\(builtIn.count))") {
                 ForEach(builtIn, id: \.self) { command in
-                    CommandListRow(command: command, usage: usage[command.name], on: true, deleting: $deleting, folder: folder,
-                               onChange: reload, onDelete: delete)
+                    CommandListRow(command: command, usage: usage[command.name], on: settings.isOn(command), deleting: $deleting,
+                                   folder: folder, onChange: reload, onDelete: delete,
+                                   onSwitch: { settings.setOn($0, builtIn: command); reload() })
                 }
             }
         }
@@ -135,7 +138,7 @@ struct Usage {
     subscript(name: String) -> Entry? { entries[name] }
 }
 
-/// One command: what it does and can be told, how it's gone, and for a script a switch and delete
+/// One command: what it does and can be told, how it's gone, a switch, and for a script delete
 /// (confirmed in the row, then to the Trash).
 private struct CommandListRow: View {
     let command: Command
@@ -145,6 +148,8 @@ private struct CommandListRow: View {
     let folder: URL
     let onChange: () -> Void
     let onDelete: (URL) -> Void
+    /// A built-in's switch (a script's moves its file instead).
+    var onSwitch: ((Bool) -> Void)?
     @Environment(\.dateContext) private var dates
 
     var body: some View {
@@ -158,7 +163,7 @@ private struct CommandListRow: View {
                     Text(command.name).font(.body.weight(.medium))
                     if !on { Text("off").font(.caption2.weight(.semibold)).foregroundStyle(.secondary) }
                 }
-                Text(command.summary + (command.choosesAnApp ? " (\(command.choices.count - 1) apps)" : ""))
+                Text(command.summary + (command.choosesAnApp && !command.choices.isEmpty ? " (\(command.choices.count - 1) apps)" : ""))
                     .font(.callout).foregroundStyle(.secondary)
                 if command.script != nil, !command.choices.isEmpty {
                     Text(command.choices.map(\.value).joined(separator: "  "))
@@ -169,7 +174,15 @@ private struct CommandListRow: View {
                 usageLine
             }
             Spacer()
-            if let script = command.script { controls(script) }
+            if let script = command.script {
+                controls(script)
+            } else if let onSwitch {
+                Toggle(command.name, isOn: Binding(get: { on }, set: onSwitch))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("command.switch." + command.name)
+            }
         }
         .opacity(on ? 1 : 0.5)
         .accessibilityElement(children: .contain)

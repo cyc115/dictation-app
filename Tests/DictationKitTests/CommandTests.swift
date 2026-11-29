@@ -620,6 +620,50 @@ final class CommandTests: XCTestCase {
         XCTAssertFalse(fix?.choices.contains { $0.value == "fix" } ?? true)
     }
 
+    /// A built-in turned off in the Commands tab drops out of everything command mode uses: the
+    /// commands the decider and the writer are told, fix's choices, and the speech model's words.
+    func testATurnedOffBuiltInIsLeftOutOfEverything() {
+        let services = makeServices(self)
+        let mode = services.commands
+        services.settings.setOn(false, builtIn: Command.volume)
+        XCTAssertFalse(mode.commands.contains { $0.name == "volume" })
+        XCTAssertTrue(mode.commands.contains { $0.name == "brightness" })
+        let fix = mode.commands.first { $0.name == "fix" }
+        XCTAssertFalse(fix?.choices.contains { $0.value == "volume" } ?? true)
+        XCTAssertTrue(fix?.choices.contains { $0.value == "brightness" } ?? false)
+        let words = mode.speechContext().words
+        for word in ["volume", "mute", "音量", "声音"] { XCTAssertFalse(words.contains(word), word) }
+        XCTAssertTrue(words.contains("brightness"))
+        services.settings.setOn(true, builtIn: Command.volume)
+        XCTAssertTrue(mode.commands.contains { $0.name == "volume" })
+        XCTAssertTrue(mode.speechContext().words.contains("mute"))
+    }
+
+    /// A built-in that ships off is off until you turn it on, and your choice is kept, either way.
+    func testABuiltInIsAsItShipsUntilYouSwitchIt() {
+        let defaults = makeDefaults(self)
+        let settings = makeSettings(self, defaults: defaults)
+        let shipsOff = Command(name: "ships-off", summary: "Off at first", choices: [], script: nil, defaultOn: false)
+        XCTAssertFalse(settings.isOn(shipsOff))
+        XCTAssertTrue(settings.isOn(Command.volume))
+        XCTAssertFalse(shipsOff.with(choices: []).defaultOn, "kept when the choices are filled in")
+        settings.setOn(true, builtIn: shipsOff)
+        settings.setOn(false, builtIn: Command.volume)
+        let reloaded = makeSettings(self, defaults: defaults)
+        XCTAssertTrue(reloaded.isOn(shipsOff))
+        XCTAssertFalse(reloaded.isOn(Command.volume))
+        XCTAssertTrue(reloaded.isOn(Command(name: "mine", summary: "A script", choices: [], script: URL(fileURLWithPath: "/tmp/mine.py"))),
+                      "a script's folder decides, not this")
+    }
+
+    /// Every word the built-ins are asked with belongs to one, so turning it off takes them all.
+    func testEveryBuiltInWordBelongsToABuiltIn() {
+        let owned = Set(Command.wordsOf.values.flatMap { $0 })
+        XCTAssertEqual(Set(Command.builtInWords), owned)
+        XCTAssertTrue(Set(Command.wordsOf.keys).isSubset(of: Set(Command.builtIn.map(\.name))))
+        XCTAssertEqual(Command.builtInWords(isOn: { _ in true }), Command.builtInWords, "the order kept")
+    }
+
     @MainActor
     func testFixingABuiltInNeedsTheSourceAndTheSessionRunsInATerminalWindow() async {
         let fixer = CommandFixer(folder: makeTempURL(self, "Commands"), source: nil)

@@ -295,6 +295,24 @@ final class AppSettings: ObservableObject {
     /// A command can be decided: online with the key, or on this Mac without one.
     var canDecideCommands: Bool { hasOpenRouterKey || localCommandDecider }
 
+    /// The built-in commands you switched on or off in the Commands tab, by name. Your choices, not
+    /// just the ones turned off: a built-in you never touched is as it ships (`Command.defaultOn`).
+    private static let builtInChoicesKey = "builtInCommands"
+    private var builtInChoices: [String: Bool] { defaults.dictionary(forKey: Self.builtInChoicesKey) as? [String: Bool] ?? [:] }
+
+    /// Whether a command is on: a built-in by your switch or as it ships; a script always (its folder decides).
+    func isOn(_ command: Command) -> Bool {
+        command.script != nil || (builtInChoices[command.name] ?? command.defaultOn)
+    }
+
+    func setOn(_ on: Bool, builtIn command: Command) {
+        objectWillChange.send()
+        var choices = builtInChoices
+        choices[command.name] = on
+        defaults.set(choices, forKey: Self.builtInChoicesKey)
+        onChange?()
+    }
+
     func setOpenRouterKey(_ key: String?) {
         objectWillChange.send()
         secrets.set(key?.trimmingCharacters(in: .whitespacesAndNewlines), for: Self.openRouterAccount)

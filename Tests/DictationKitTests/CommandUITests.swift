@@ -52,9 +52,20 @@ final class CommandUITests: XCTestCase {
         for name in Command.builtIn.map(\.name) + ["battery"] {
             XCTAssertNotNil(hosted.element(id: "command." + name), "missing \(name)")
         }
-        XCTAssertNil(hosted.element(id: "command.switch.volume"), "built-ins can't be turned off")
-        XCTAssertNil(hosted.element(id: "command.delete.volume"), "or deleted")
+        XCTAssertNotNil(hosted.element(id: "command.switch.volume"), "built-ins can be turned off")
+        XCTAssertNil(hosted.element(id: "command.delete.volume"), "not deleted")
         XCTAssertNotNil(hosted.element(id: "command.delete.battery"))
+    }
+
+    func testABuiltInsSwitchTurnsItOffAndOn() throws {
+        let (hosted, _, services) = try commandsTab([:])
+        XCTAssertTrue(hosted.click(try XCTUnwrap(hosted.element(id: "command.switch.volume"))))
+        XCTAssertFalse(services.settings.isOn(Command.volume))
+        XCTAssertFalse(services.commands.commands.contains { $0.name == "volume" }, "command mode no longer sees it")
+        XCTAssertNotNil(hosted.element(id: "command.volume"), "still listed, as off")
+        XCTAssertTrue(hosted.click(try XCTUnwrap(hosted.element(id: "command.switch.volume"))))
+        XCTAssertTrue(services.settings.isOn(Command.volume))
+        XCTAssertTrue(services.commands.commands.contains { $0.name == "volume" })
     }
 
     func testSettingsTurnsCommandModeOnAndSendsYouToTheTab() {

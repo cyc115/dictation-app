@@ -60,6 +60,9 @@ final class CommandMode {
     var startFix: (CommandFixer, Command, String) async -> CommandResult = { await $0.start($1, prompt: $2) }
     /// The app's source folder, where "fix" works on a built-in.
     var source: URL? = AppVersion.current.source
+    /// Whether a built-in is on (the Commands tab's switches, `AppSettings.isOn`): one that's off is
+    /// left out of `commands` and the speech context.
+    var isOn: (Command) -> Bool = { $0.defaultOn }
 
     init(folder: URL = CommandMode.defaultFolder, history: HistoryStore) {
         self.folder = folder
@@ -67,7 +70,7 @@ final class CommandMode {
         log = CommandLog(folder: folder)
     }
 
-    var commands: [Command] { Command.all(in: folder, apps: apps().keys.sorted(), running: running()) }
+    var commands: [Command] { Command.all(in: folder, apps: apps().keys.sorted(), running: running(), isOn: isOn) }
 
     /// What a command is likely to say, for the speech model: the built-ins' words, your commands'
     /// names ("tail-error-log" as "tail error log") and the apps open now. Not the installed apps:
@@ -76,7 +79,7 @@ final class CommandMode {
         let own = Command.all(in: folder, apps: [], running: []).filter { $0.script != nil }
             .map { $0.name.replacingOccurrences(of: "-", with: " ") }
         var seen = Set<String>()
-        return SpeechContext(words: (Command.builtInWords + own + running()).filter { seen.insert($0).inserted })
+        return SpeechContext(words: (Command.builtInWords(isOn: isOn) + own + running()).filter { seen.insert($0).inserted })
     }
 
     /// Command recording has started: the decider gets ready while you speak (Jev opens its connection).

@@ -36,6 +36,7 @@ final class AppServices {
         self.insights = insights
         self.archive = archive
         self.commands = commands
+        commands.isOn = { [weak settings] in settings?.isOn($0) ?? $0.defaultOn }
         intake = VocabularyIntake(history: history, vocabulary: vocabulary, settings: settings)
         intake.judgeBackend = { [weak settings] in settings.flatMap(judge) }
         editWatcher = EditWatcher(settings: settings, history: history, stats: editStats)
