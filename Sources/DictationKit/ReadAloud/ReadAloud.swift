@@ -39,6 +39,12 @@ final class ReadAloud {
     var reduceMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     /// Playback paused, ended or closed: a relaunch waiting for a new build may go ahead (`AppDelegate`).
     var onIdle: () -> Void = {}
+    /// A saved chunk's audio, decoded off the main thread (tests hold it back to see what waits for it).
+    var decode: (ReadingStore, UUID, Int) async -> [AVAudioPCMBuffer] = { store, id, chunk in
+        await withCheckedContinuation { done in
+            DispatchQueue.global(qos: .userInitiated).async { done.resume(returning: store.audio(id, chunk: chunk)) }
+        }
+    }
 
     /// The pill's state; nil when there's no pill.
     private(set) var state: ReaderState?
@@ -48,6 +54,10 @@ final class ReadAloud {
     /// The "read this" command waiting for the first audio (or the first failure).
     private var starting: CheckedContinuation<CommandResult, Never>?
     private var timer: Timer?
+    /// Saved chunks being decoded, and a count bumped for each new reading so a decode for the last
+    /// one is dropped.
+    private var decoding: Set<Int> = []
+    private var opened = 0
 
     /// Not tied to the main actor, so `AppServices` (and tests) can make it anywhere; everything else runs on main.
     nonisolated init(store: ReadingStore, parts: Parts, log: CloudLog = .readAloud) {
@@ -117,12 +127,9 @@ final class ReadAloud {
         reading = saved
         open(.replaying(count: saved.ready, at: now()))  // first, so the player's events reach it
         player.load(count: saved.ready)
-        for chunk in 0..<saved.ready {
-            for buffer in store.audio(saved.id, chunk: chunk) { player.append(buffer, chunk: chunk) }
-            player.finishChunk(chunk)
-        }
         player.end(after: saved.ready)
-        player.play()
+        player.play()  // plays as soon as the first chunk is decoded
+        keepInMemory(around: 0)
         return CommandResult(ok: true, message: "Replaying")
     }
 
@@ -222,6 +229,7 @@ final class ReadAloud {
                 store.save(reading)
                 if self.reading?.id == reading.id { self.reading = reading }
                 player.finishChunk(index)
+                keepInMemory(around: player.chunk)  // a chunk generated well ahead goes back to disk until it's near
             }
         }
         store.prune()
@@ -320,13 +328,38 @@ final class ReadAloud {
         starting = nil
     }
 
+    // MARK: Memory
+
+    /// Only the chunk playing and the next one are kept decoded: saved chunks outside them are let go,
+    /// and the two are read back from their files (off the main thread) when they aren't in memory.
+    /// A 20,000-character reading is about 20 minutes, ~115 MB as float audio; this holds two chunks.
+    private func keepInMemory(around chunk: Int) {
+        guard let reading else { return }
+        let saved = min(reading.ready, player.count), keep = [chunk, chunk + 1]
+        for index in 0..<saved where !keep.contains(index) && player.isLoaded(index) { player.release(index) }
+        for index in keep where index < saved && !player.isLoaded(index) && !decoding.contains(index) {
+            decoding.insert(index)
+            let id = reading.id, opened = self.opened, store = self.store, decode = self.decode
+            Task { [weak self] in
+                let buffers = await decode(store, id, index)
+                guard let self, self.opened == opened else { return }  // closed, or another reading since
+                self.decoding.remove(index)
+                guard !self.player.isLoaded(index) else { return }
+                for buffer in buffers { self.player.append(buffer, chunk: index) }
+                self.player.finishChunk(index)
+            }
+        }
+    }
+
     // MARK: The pill
 
     private func handle(_ event: ReaderEvent) {
         let time = now()
         switch event {
         case .audioStarted: update { $0.audioStarted(at: time) }
-        case .chunkChanged(let chunk): update { $0.chunkChanged(to: chunk) }
+        case .chunkChanged(let chunk):
+            update { $0.chunkChanged(to: chunk) }
+            keepInMemory(around: chunk)
         case .bufferingStarted: update { $0.bufferingStarted(at: time) }
         case .finished:
             update { $0.finished(stoppedEarly: reading?.stoppedEarly ?? false) }
@@ -342,6 +375,8 @@ final class ReadAloud {
         starting = nil
         // Closed before any audio came: nothing to replay, so nothing kept.
         if let id = reading?.id, store.reading(id)?.ready == 0 { store.delete(id) }
+        opened += 1
+        decoding = []
         player.close()
         state?.closed()
         state = nil
@@ -369,7 +404,8 @@ final class ReadAloud {
         guard let state, state.count > 0 else { return 0 }
         let chunk = min(player.chunk, state.count - 1)
         let chars = reading.flatMap { $0.chunks.indices.contains(chunk) ? $0.chunks[chunk].count : nil } ?? 200
-        let length = player.duration(of: chunk) ?? max(Double(chars) / 15, 1)  // ~15 chars a second
+        let saved = reading.flatMap { $0.durations.indices.contains(chunk) ? $0.durations[chunk] : nil }
+        let length = player.duration(of: chunk) ?? saved ?? max(Double(chars) / 15, 1)  // ~15 chars a second
         return (Double(chunk) + min(player.time / length, 1)) / Double(state.count)
     }
 

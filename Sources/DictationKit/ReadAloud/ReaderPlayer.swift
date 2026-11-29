@@ -188,6 +188,17 @@ final class ReaderPlayer {
     /// Seconds into the chunk playing.
     var time: TimeInterval { chunks.indices.contains(chunk) ? Double(framesPlayed) / rate(chunk) : 0 }
 
+    /// All of chunk `index`'s audio is in memory.
+    func isLoaded(_ index: Int) -> Bool { complete.indices.contains(index) && complete[index] }
+
+    /// Lets go of chunk `index`'s audio (it's saved; it comes back through `append` and `finishChunk`).
+    /// Never the chunk playing or the one being queued.
+    func release(_ index: Int) {
+        guard chunks.indices.contains(index), index != chunk, index != cursor.chunk else { return }
+        chunks[index] = []
+        complete[index] = false
+    }
+
     /// Chunk `index`'s length once all its audio is here; nil before.
     func duration(of index: Int) -> TimeInterval? {
         guard complete.indices.contains(index), complete[index] else { return nil }

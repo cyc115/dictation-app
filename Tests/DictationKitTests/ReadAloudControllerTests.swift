@@ -10,6 +10,19 @@ final class ReadAloudControllerTests: XCTestCase {
         Array(repeating: "Paragraph \(n) has a sentence of about forty characters.", count: 8).joined(separator: " ")
     }.joined(separator: "\n\n")
 
+    /// Saved chunks are decoded off the main thread: give them a moment to land.
+    private func settle() async { try? await Task.sleep(for: .milliseconds(100)) }
+
+    /// Plays everything, waiting for each chunk's audio as it's decoded, to the end.
+    private func playToEnd(_ fakes: ReadAloudFakes, file: StaticString = #filePath, line: UInt = #line) async {
+        let end = Date().addingTimeInterval(5)
+        while fakes.readAloud.state?.phase != .done, Date() < end {
+            fakes.output.finishAll()
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(fakes.readAloud.state?.phase, .done, "didn't reach the end", file: file, line: line)
+    }
+
     /// Every chunk generated (or the reading stopped early). Awaited, not spun: generation runs on
     /// the main actor, which a spinning run loop inside this test would keep it off.
     private func waitForGeneration(_ fakes: ReadAloudFakes, file: StaticString = #filePath, line: UInt = #line) async {
@@ -45,7 +58,7 @@ final class ReadAloudControllerTests: XCTestCase {
             XCTAssertGreaterThan(reading.durations[chunk], ReadAloud.minimumSeconds(reading.cleaned[chunk]))
         }
         XCTAssertEqual(fakes.readAloud.state?.phase, .playing)
-        fakes.output.finishAll()
+        await playToEnd(fakes)
         XCTAssertEqual(fakes.readAloud.state?.phase, .done)
         XCTAssertEqual(fakes.readAloud.pill.view.caption.stringValue, "Done · \(reading.chunks.count) of \(reading.chunks.count)")
         XCTAssertTrue(fakes.readAloud.pill.isVisible, "no finish message: the pill stays")
@@ -90,7 +103,7 @@ final class ReadAloudControllerTests: XCTestCase {
         XCTAssertTrue(reading.stoppedEarly)
         XCTAssertEqual(reading.ready, 1)
         XCTAssertEqual(voice.spoken.count, 3, "chunk 2 asked twice")
-        fakes.output.finishAll()
+        await playToEnd(fakes)
         XCTAssertEqual(fakes.readAloud.state?.phase, .done)
         XCTAssertEqual(fakes.readAloud.pill.view.caption.stringValue, "Stopped early · 1 of \(reading.chunks.count)")
     }
@@ -113,6 +126,7 @@ final class ReadAloudControllerTests: XCTestCase {
         XCTAssertEqual(fakes.readAloud.pill.view.caption.stringValue, "Stopped early · 1 of \(count)")
         XCTAssertEqual(fakes.readAloud.pill.view.look?.progress ?? 0, 1 / CGFloat(count), accuracy: 0.001)
         fakes.readAloud.back()
+        await settle()
         XCTAssertEqual(fakes.readAloud.state?.phase, .playing, "⏮ at a stopped-early end: the last chunk read")
         XCTAssertEqual(fakes.readAloud.state?.chunk, 0)
     }
@@ -130,7 +144,7 @@ final class ReadAloudControllerTests: XCTestCase {
         XCTAssertEqual(reading.ready, 1)
         XCTAssertEqual(reading.durations.first ?? 0, 0.4, accuracy: 0.01)
         XCTAssertEqual(voice.spoken.count, 1, "not asked again: some of it already played")
-        fakes.output.finishAll()
+        await playToEnd(fakes)
         XCTAssertEqual(fakes.readAloud.state?.phase, .done)
         XCTAssertTrue(fakes.readAloud.pill.isVisible)
     }
@@ -182,13 +196,16 @@ final class ReadAloudControllerTests: XCTestCase {
         readAloud.next()
         XCTAssertEqual(readAloud.state?.chunk, 1)
         readAloud.back()
+        await settle()
         XCTAssertEqual(readAloud.state?.chunk, 0, "under 2 s in: the one before")
         let last = try XCTUnwrap(readAloud.state?.count) - 1
         while (readAloud.state?.chunk ?? last) < last { readAloud.next() }
+        await settle()
         XCTAssertEqual(readAloud.state?.phase, .playing)
         readAloud.next()
         XCTAssertEqual(readAloud.state?.phase, .done, "⏭ on the last: the end")
         readAloud.back()
+        await settle()
         XCTAssertEqual(readAloud.state?.phase, .playing, "⏮ at the end: the last again")
         XCTAssertEqual(readAloud.state?.chunk, last)
     }
@@ -213,16 +230,54 @@ final class ReadAloudControllerTests: XCTestCase {
         fakes.readAloud.close()
         let asked = fakes.voice.spoken.count
         let result = fakes.readAloud.replay()
+        await settle()
         XCTAssertEqual(result, CommandResult(ok: true, message: "Replaying"))
         XCTAssertEqual(fakes.voice.spoken.count, asked, "never the API")
         XCTAssertEqual(fakes.readAloud.state?.phase, .playing)
         XCTAssertGreaterThan(fakes.output.scheduled.count, 0)
         XCTAssertTrue(fakes.readAloud.pill.isVisible)
-        fakes.output.finishAll()
+        await playToEnd(fakes)
         XCTAssertEqual(fakes.readAloud.state?.phase, .done)
         fakes.readAloud.toggle()
+        await settle()  // chunk 1 was let go at the end; read back from its file
         XCTAssertEqual(fakes.readAloud.state?.phase, .playing, "⏯ at the end: again from the start")
         XCTAssertEqual(fakes.readAloud.state?.chunk, 0)
+    }
+
+    /// A replay starts once its first chunk is decoded; the rest are decoded as it gets near them, and only the
+    /// chunk playing and the next one are kept in memory.
+    func testReplayDecodesAChunkAheadAndKeepsOnlyTwo() async throws {
+        let fakes = makeReadAloud(self, selection: .text(threeChunks))
+        _ = await fakes.readAloud.readSelection()
+        await waitForGeneration(fakes)
+        fakes.readAloud.close()
+        let count = try XCTUnwrap(fakes.store.last?.ready)
+        XCTAssertGreaterThanOrEqual(count, 4)
+        var asked: [Int] = []
+        var held: [Int: CheckedContinuation<Void, Never>] = [:]
+        fakes.readAloud.decode = { store, id, chunk in
+            asked.append(chunk)
+            if chunk > 0 { await withCheckedContinuation { held[chunk] = $0 } }  // later chunks wait until let go
+            return store.audio(id, chunk: chunk)
+        }
+        XCTAssertEqual(fakes.readAloud.replay().message, "Replaying")
+        await settle()
+        XCTAssertEqual(asked, [0, 1], "the chunk playing and one ahead, nothing more")
+        XCTAssertGreaterThan(fakes.output.scheduled.count, 0, "playing before chunk 2 is decoded")
+        XCTAssertEqual(fakes.readAloud.state?.phase, .playing)
+        fakes.output.finishAll()
+        XCTAssertEqual(fakes.readAloud.state?.phase, .buffering, "caught up with the decoding")
+        XCTAssertEqual(fakes.readAloud.state?.chunk, 1)
+        held.removeValue(forKey: 1)?.resume()
+        await settle()
+        XCTAssertEqual(fakes.readAloud.state?.phase, .playing)
+        XCTAssertEqual(asked, [0, 1, 2])
+        let player = fakes.readAloud.player
+        XCTAssertEqual((0..<player.count).filter(player.isLoaded), [1], "the first let go of (0-based: 0); 2 still decoding")
+        held.removeValue(forKey: 2)?.resume()
+        await settle()
+        XCTAssertEqual((0..<player.count).filter(player.isLoaded), [1, 2])
+        for (_, wait) in held { wait.resume() }
     }
 
     func testANewReadingReplacesTheOpenOne() async throws {
