@@ -215,6 +215,20 @@ final class CorrectionsUITests: XCTestCase {
         XCTAssertEqual(hosted.element(id: "corrections.page.label").flatMap { $0.label ?? $0.value }, "101–150 of 150")
         XCTAssertTrue(hosted.elements(id: "corrections.wanted").contains { $0.value == "Fixed 120" }, "scrolled to its card")
         XCTAssertFalse(hosted.allText.contains("Fixed 001"))
+        XCTAssertEqual((hosted.window.firstResponder as? NSTextView)?.string, "Fixed 120", "the cursor in its editor")
+    }
+
+    /// A new search goes back to the first page of corrections.
+    func testCorrectionsSearchGoesBackToTheFirstPage() throws {
+        let store = HistoryStore(fileURL: makeCorrections(), defaults: makeDefaults(self))
+        let search = SearchText()
+        let hosted = host(SearchedCorrections(store: store, search: search), size: NSSize(width: 760, height: 560))
+        let label = { hosted.element(id: "corrections.page.label").flatMap { $0.label ?? $0.value } }
+        hosted.click(try XCTUnwrap(hosted.element(id: "corrections.page.next")))
+        XCTAssertEqual(label(), "51–100 of 150")
+        search.text = "Fixed 1"  // Fixed 100 to Fixed 150
+        hosted.settle()
+        XCTAssertEqual(label(), "1–50 of 51")
     }
 
     /// The Waiting group isn't paged: 50 cards, then "and N more"; the count says all of them.
@@ -459,4 +473,10 @@ private struct SearchedHistory: View {
     let store: HistoryStore
     @ObservedObject var search: SearchText
     var body: some View { HistoryView(store: store, search: search.text) }
+}
+
+private struct SearchedCorrections: View {
+    let store: HistoryStore
+    @ObservedObject var search: SearchText
+    var body: some View { CorrectionsView(store: store, search: search.text) }
 }

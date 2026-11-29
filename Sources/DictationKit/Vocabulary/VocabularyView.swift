@@ -97,6 +97,7 @@ struct VocabularyView: View {
         guard store.add(term: term, heardAs: VocabularyEntry.variants(from: heard)) != nil else { return }
         term = ""
         heard = ""
+        termPager.page = 0  // newest first: where the term just added is
     }
 
     /// Seen in your edits: candidates seen in 2+ dictations or judged misheard, the rest behind Show

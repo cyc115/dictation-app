@@ -124,7 +124,7 @@ struct WaitingGroup: View {
             Text("You edited these right after they were pasted. Accept the ones that are fixes, so Learn can learn from them.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            ForEach(shown) { entry in card(entry) }
+            ForEach(shown) { entry in card(entry).id(entry.id) }  // the id: History's pencil scrolls to it
             if entries.count > shown.count {
                 Text("and \(entries.count - shown.count, format: .number) more")
                     .font(.caption)

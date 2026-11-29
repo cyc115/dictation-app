@@ -110,6 +110,11 @@ final class VocabularyUITests: XCTestCase {
         hosted.click(try XCTUnwrap(hosted.element(id: "vocabulary.candidates.page.next")))
         XCTAssertEqual(label("vocabulary.candidates"), "51–55 of 55")
         XCTAssertEqual(label("vocabulary"), "51–60 of 60", "each list keeps its own page")
+
+        try type("Newest", into: "vocabulary.add.term", in: hosted)
+        hosted.click(try XCTUnwrap(hosted.element(id: "vocabulary.add")))
+        XCTAssertEqual(label("vocabulary"), "1–50 of 61", "back to the page the term just added is on")
+        XCTAssertNotNil(hosted.element(id: "vocabulary.row.Newest"))
     }
 
     /// Candidates as the idle pass leaves them: Claude seen in 2 dictations, HRV and GeForce Now in one.

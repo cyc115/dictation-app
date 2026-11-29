@@ -320,7 +320,7 @@ final class SnapshotTests: XCTestCase {
         let url = makeTempURL(self)
         let entries = (1...58).map { (n: Int) -> HistoryEntry in
             let text = n % 3 == 0 ? "Dictation \(n): move the standup to Thursday." : "Dictation \(n)."
-            return HistoryEntry(date: fixedDate(2026, 1, 6, 18, 0).addingTimeInterval(TimeInterval(-n * 3_000)), text: text, duration: 2)
+            return HistoryEntry(date: fixedDate(2026, 1, 6, 18, 0).addingTimeInterval(TimeInterval(-n * 1_800)), text: text, duration: 2)
         }
         JSONFile.save(entries, to: url)
         let store = HistoryStore(fileURL: url, defaults: makeDefaults(self))
