@@ -146,7 +146,8 @@ final class CommandMode {
         while let found = text.range(of: phrase, options: .caseInsensitive, range: from..<text.endIndex) {
             func joins(_ a: Character?, _ b: Character?) -> Bool {
                 guard let a, let b else { return false }
-                return a.isLetter && b.isLetter && a.isASCII && b.isASCII || (a.isNumber && b.isNumber)
+                func chinese(_ c: Character) -> Bool { c.unicodeScalars.contains { $0.properties.isIdeographic } }
+                return a.isLetter && b.isLetter && !chinese(a) && !chinese(b) || (a.isNumber && b.isNumber)
             }
             let before = found.lowerBound > text.startIndex ? text[text.index(before: found.lowerBound)] : nil
             let after = found.upperBound < text.endIndex ? text[found.upperBound] : nil
