@@ -86,6 +86,14 @@ final class ReadAloudNetworkTests: XCTestCase {
         XCTAssertTrue(lines.at(.error).first?.hasSuffix(": Insufficient credits") ?? false, "\(lines.all)")
     }
 
+    func testAnAnswerThatIsntAudioIsntPlayed() async {
+        VoiceStubProtocol.reply = .init(headers: ["Content-Type": "application/json"], parts: [Data(#"{"ok":true}"#.utf8)])
+        let voice = OpenRouterVoice(voice: ReadAloudConfig.english, apiKey: "k", log: CloudLog { _, _ in }, session: VoiceStubProtocol.session())
+        let (parts, error) = await collect(voice.speak("Hi"))
+        XCTAssertEqual(parts, [])
+        XCTAssertEqual(error as? VoiceError, VoiceError(message: "not audio: application/json"))
+    }
+
     func testTheSampleRateIsReadFromTheContentType() {
         XCTAssertEqual(OpenRouterVoice.sampleRate(contentType: "audio/pcm;rate=24000;channels=1"), 24000)
         XCTAssertEqual(OpenRouterVoice.sampleRate(contentType: "audio/pcm; channels=1; rate=16000"), 16000)

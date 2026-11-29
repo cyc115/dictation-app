@@ -167,6 +167,8 @@ final class ReaderPlayer {
         isFinished = false
         isBuffering = false
         onEvent(.chunkChanged(index))
+        advanceIfChunkDone()  // a chunk with no audio is skipped (or it's the end)
+        guard !isFinished else { return }
         guard isPlaying else { return }
         scheduleAvailable()
         output.play()
@@ -174,10 +176,13 @@ final class ReaderPlayer {
     }
 
     /// Lets go of the speakers.
+    /// Lets go of the speakers and of the reading's audio.
     func close() {
         generation += 1
         isPlaying = false
         output.close()
+        chunks = []
+        complete = []
     }
 
     /// Seconds into the chunk playing.

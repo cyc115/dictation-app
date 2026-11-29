@@ -159,6 +159,10 @@ final class ReadAloudPiecesTests: XCTestCase {
         state.pause()
         XCTAssertEqual(state.phase, .paused)
         XCTAssertEqual(state.look(at: 0, level: 0, progress: 0, reduceMotion: false).width, ReaderLook.width)
+        state.resume(at: 1)
+        XCTAssertEqual(state.phase, .buffering, "still no audio: the sweep, not idle bars")
+        state.audioStarted(at: 2)
+        XCTAssertEqual(state.phase, .playing)
     }
 
     func testBackRestartsTheChunkAfterTwoSecondsElseGoesBackOne() {
@@ -305,6 +309,27 @@ final class ReaderPlayerTests: XCTestCase {
         XCTAssertEqual(output.scheduled.count, 3)
         output.finishAll()
         XCTAssertEqual(events.last, .finished)
+    }
+
+    /// A chunk with no audio (its file missing on a replay) is skipped, never waited for.
+    func testAChunkWithNoAudioIsSkipped() {
+        let output = FakeOutput()
+        let player = ReaderPlayer(output: output)
+        var events: [ReaderEvent] = []
+        player.onEvent = { events.append($0) }
+        player.load(count: 3)
+        player.finishChunk(0)
+        player.append(buffer(), chunk: 1)
+        player.finishChunk(1)
+        player.finishChunk(2)
+        player.end(after: 3)
+        player.play()
+        output.finishAll()
+        XCTAssertEqual(events.last, .finished)
+        player.play(from: 0)
+        XCTAssertEqual(player.chunk, 1, "chunk 1 skipped on the way")
+        output.finishAll()
+        XCTAssertTrue(player.isFinished)
     }
 
     func testOnlyAFewSecondsAreQueuedAtATime() {

@@ -33,6 +33,8 @@ struct SelectionReader {
     var pressCopy: () -> Void = { TextInjector.press(0x08, flags: .maskCommand, source: .hidSystemState, gap: 0.03) }  // 0x08 = C
     var poll: TimeInterval = 0.02
     var wait: TimeInterval = 0.4
+    /// After `wait`, a copy that still lands this soon has the clipboard put back (a slow app's ⌘C).
+    var lateCopy: TimeInterval = 1
 
     @MainActor
     func read() async -> Outcome {
@@ -48,9 +50,18 @@ struct SelectionReader {
         while pasteboard.changeCount == before, Date() < deadline { try? await Task.sleep(for: .seconds(poll)) }
         guard pasteboard.changeCount != before else {
             log.notice("selection: none (\(Path.copy.rawValue) copied nothing in \(CloudLog.seconds(wait)))")
+            let pasteboard = self.pasteboard
+            DispatchQueue.main.asyncAfter(deadline: .now() + lateCopy) {
+                if pasteboard.changeCount != before { Self.restore(saved, to: pasteboard) }
+            }
             return .empty
         }
-        let copied = pasteboard.string(forType: .string)
+        // The count moves on the app's clearContents, a moment before it writes the text.
+        var copied = pasteboard.string(forType: .string)
+        for _ in 0..<5 where copied == nil {
+            try? await Task.sleep(for: .seconds(poll))
+            copied = pasteboard.string(forType: .string)
+        }
         Self.restore(saved, to: pasteboard)
         guard let copied, Self.hasWords(copied) else {
             log.notice("selection: none (\(Path.copy.rawValue) copied no text)")

@@ -68,6 +68,26 @@ final class SelectionReaderTests: XCTestCase {
         XCTAssertEqual(lines.at(.notice), ["selection: none (⌘C copied nothing in 0.10 s)"])
     }
 
+    /// A slow app copies after the wait: the clipboard is still put back.
+    @MainActor
+    func testACopyThatLandsLateStillHasTheClipboardPutBack() async throws {
+        let lines = CloudLogTests.Lines()
+        let pasteboard = makePasteboard(self)
+        pasteboard.clearContents()
+        pasteboard.setString("kept", forType: .string)
+        var (reader, _) = reader(pasteboard, lines) { board in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                board.clearContents()
+                board.setString("too late", forType: .string)
+            }
+        }
+        reader.lateCopy = 0.4
+        let outcome = await reader.read()
+        XCTAssertEqual(outcome, .empty)
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(pasteboard.string(forType: .string), "kept")
+    }
+
     @MainActor
     func testBlankIsNothingSelected() async {
         let lines = CloudLogTests.Lines()

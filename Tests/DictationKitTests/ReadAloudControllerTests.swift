@@ -227,15 +227,58 @@ final class ReadAloudControllerTests: XCTestCase {
 
     func testANewReadingReplacesTheOpenOne() async throws {
         let voice = FakeVoice()
-        voice.delay = 0.05
+        voice.delayFor = { $0 == 0 ? 0 : 0.3 }
         let fakes = makeReadAloud(self, selection: .text(threeChunks), voice: voice)
         _ = await fakes.readAloud.readSelection()
         let first = try XCTUnwrap(fakes.readAloud.reading?.id)
+        try await Task.sleep(for: .milliseconds(50))  // its first chunk saved, the second on the way
+        XCTAssertEqual(fakes.store.reading(first)?.ready, 1)
+        voice.delayFor = nil
         _ = await fakes.readAloud.start(selection: "Something else to read.", app: nil)
         XCTAssertNotEqual(fakes.readAloud.reading?.id, first)
         try await Task.sleep(for: .milliseconds(300))
         let old = try XCTUnwrap(fakes.store.reading(first))
         XCTAssertLessThan(old.ready, old.chunks.count, "its generation stopped; what was saved stays")
+    }
+
+    func testReplayWithoutAnIdSkipsAReadingClosedBeforeAnyAudio() async throws {
+        let fakes = makeReadAloud(self, selection: .text(threeChunks))
+        _ = await fakes.readAloud.readSelection()
+        await waitForGeneration(fakes)
+        let good = try XCTUnwrap(fakes.store.last)
+        fakes.readAloud.close()
+        var empty = Reading(id: UUID(), date: Date().addingTimeInterval(60), selection: "x", chunks: ["x"], model: "m", voice: "v")
+        empty.cleaned = []
+        fakes.store.save(empty)  // newer, no audio
+        XCTAssertEqual(fakes.readAloud.replay().message, "Replaying")
+        XCTAssertEqual(fakes.readAloud.reading?.id, good.id)
+        XCTAssertFalse(fakes.readAloud.replay(UUID()).ok, "a reading that's gone isn't swapped for another")
+    }
+
+    func testClosingBeforeAnyAudioKeepsNothing() async throws {
+        let voice = FakeVoice()
+        voice.delay = 5
+        let fakes = makeReadAloud(self, selection: .text(threeChunks), voice: voice)
+        let reading = Task { await fakes.readAloud.readSelection() }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(fakes.store.readings.count, 1)
+        fakes.readAloud.close()
+        let result = await reading.value
+        XCTAssertEqual(result.message, "Stopped reading")
+        XCTAssertEqual(fakes.store.readings, [])
+    }
+
+    func testDeletingTheOpenReadingClosesItSoItIsntSavedBack() async throws {
+        let voice = FakeVoice()
+        voice.delayFor = { $0 == 0 ? 0 : 0.2 }
+        let fakes = makeReadAloud(self, selection: .text(threeChunks), voice: voice)
+        _ = await fakes.readAloud.readSelection()
+        let id = try XCTUnwrap(fakes.readAloud.reading?.id)
+        fakes.readAloud.delete(id)
+        XCTAssertNil(fakes.readAloud.state)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertNil(fakes.store.reading(id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fakes.store.folder(id).path))
     }
 
     func testTheCommandsRunThroughCommandMode() async throws {

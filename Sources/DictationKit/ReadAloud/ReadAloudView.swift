@@ -23,7 +23,7 @@ struct ReadAloudView: View {
                     ReadingRow(reading: reading, expanded: expanded.contains(reading.id),
                                onExpand: { expanded.formSymmetricDifference([reading.id]) },
                                onReplay: { _ = readAloud.replay(reading.id) },
-                               onDelete: { store.delete(reading.id) })
+                               onDelete: { readAloud.delete(reading.id) })
                 }
             } header: {
                 Text("Readings (\(shown.count))")

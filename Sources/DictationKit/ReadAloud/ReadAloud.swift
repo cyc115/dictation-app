@@ -110,20 +110,26 @@ final class ReadAloud {
     /// "replay last reading" (or the tab's ▶): a saved reading from its audio, never the API. A reading
     /// stopped part-way plays what's there.
     func replay(_ id: UUID? = nil) -> CommandResult {
-        guard let saved = id.flatMap(store.reading) ?? store.last, saved.ready > 0 else {
-            return CommandResult(ok: false, message: "No reading saved in the last 7 days")
-        }
+        // Without an id, the newest reading with audio (one closed before any came has none).
+        let found = id.map { id in store.reading(id) } ?? store.readings.first { $0.ready > 0 }
+        guard let saved = found, saved.ready > 0 else { return CommandResult(ok: false, message: "No reading saved in the last 7 days") }
         replaceOpenReading()
         reading = saved
+        open(.replaying(count: saved.ready, at: now()))  // first, so the player's events reach it
         player.load(count: saved.ready)
         for chunk in 0..<saved.ready {
             for buffer in store.audio(saved.id, chunk: chunk) { player.append(buffer, chunk: chunk) }
             player.finishChunk(chunk)
         }
         player.end(after: saved.ready)
-        open(.replaying(count: saved.ready, at: now()))
         player.play()
         return CommandResult(ok: true, message: "Replaying")
+    }
+
+    /// The tab's delete: an open reading closes first, so its generation can't save it back.
+    func delete(_ id: UUID) {
+        if reading?.id == id { close() }
+        store.delete(id)
     }
 
     // MARK: Controls
@@ -334,6 +340,8 @@ final class ReadAloud {
         generation = nil
         starting?.resume(returning: result)
         starting = nil
+        // Closed before any audio came: nothing to replay, so nothing kept.
+        if let id = reading?.id, store.reading(id)?.ready == 0 { store.delete(id) }
         player.close()
         state?.closed()
         state = nil

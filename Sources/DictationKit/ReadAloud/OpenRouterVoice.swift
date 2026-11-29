@@ -61,7 +61,12 @@ struct OpenRouterVoice: ReadAloudVoice {
                         for try await byte in bytes where body.count < 16_384 { body.append(byte) }
                         throw VoiceError(message: OpenRouter.problem(OpenRouter.json(body), status: status))
                     }
-                    rate = Self.sampleRate(contentType: http?.value(forHTTPHeaderField: "Content-Type")) ?? Self.defaultSampleRate
+                    let contentType = http?.value(forHTTPHeaderField: "Content-Type")
+                    // Anything but audio (an error page with a 200) would play as noise.
+                    if let contentType, !contentType.lowercased().hasPrefix("audio/") {
+                        throw VoiceError(message: "not audio: \(contentType)")
+                    }
+                    rate = Self.sampleRate(contentType: contentType) ?? Self.defaultSampleRate
                     continuation.yield(.format(sampleRate: rate, generationID: generation))
                     var part = Data(capacity: Self.partBytes)
                     for try await byte in bytes {

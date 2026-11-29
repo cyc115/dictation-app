@@ -30,6 +30,8 @@ struct ReaderState: Equatable {
     private(set) var openedAt: TimeInterval?
     /// When the sweep started (preparing, buffering).
     private(set) var sweepSince: TimeInterval
+    /// Some audio has come out.
+    private(set) var heard = false
 
     /// A new reading: preparing.
     init(count: Int, at time: TimeInterval) {
@@ -42,6 +44,7 @@ struct ReaderState: Equatable {
         var state = ReaderState(count: count, at: time)
         state.phase = .playing
         state.openedAt = -.infinity
+        state.heard = true
         return state
     }
 
@@ -57,6 +60,7 @@ struct ReaderState: Equatable {
 
     /// Audio is coming out: preparing opens out into the reading pill; buffering is over.
     mutating func audioStarted(at time: TimeInterval) {
+        heard = true
         switch phase {
         case .preparing:
             phase = .playing
@@ -85,7 +89,9 @@ struct ReaderState: Equatable {
     mutating func resume(at time: TimeInterval) {
         switch phase {
         case .paused:
-            phase = .playing
+            // Paused before any audio came: back to waiting for it (the sweep), in the open pill.
+            phase = heard ? .playing : .buffering
+            if !heard { sweepSince = time }
         case .done:
             phase = .playing
             chunk = 0
