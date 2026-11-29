@@ -21,6 +21,9 @@ struct VocabularyView: View {
     @State private var editing: UUID?
     /// Seen in your edits also lists the terms seen once.
     @State private var showAllCandidates = false
+    /// Your terms' page and Seen in your edits' (`Pager`); back to the first when the search changes.
+    @State private var termPager = Pager()
+    @State private var candidatePager = Pager()
 
     var body: some View {
         let shown = matching
@@ -58,28 +61,36 @@ struct VocabularyView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("vocabulary.empty")
                 }
-                ForEach(shown) { entry in
+                ForEach(termPager.slice(shown)) { entry in
                     VocabularyRow(entry: entry, store: store, deleting: $deleting, editing: $editing)
                 }
             } header: {
                 Text("Your terms (\(store.entries.count))")
             } footer: {
-                HStack(spacing: 4) {
-                    Text("Saved in")
-                    Button("vocabulary.json") {
-                        NSWorkspace.shared.activateFileViewerSelecting([store.fileURL])
+                VStack(alignment: .leading, spacing: 8) {
+                    PageBar(pager: $termPager, total: shown.count, id: "vocabulary")
+                    HStack(spacing: 4) {
+                        Text("Saved in")
+                        Button("vocabulary.json") {
+                            NSWorkspace.shared.activateFileViewerSelecting([store.fileURL])
+                        }
+                        .buttonStyle(.link)
+                        .disabled(!FileManager.default.fileExists(atPath: store.fileURL.path))
+                        .help("Show in Finder")
+                        .accessibilityIdentifier("vocabulary.file")
                     }
-                    .buttonStyle(.link)
-                    .disabled(!FileManager.default.fileExists(atPath: store.fileURL.path))
-                    .help("Show in Finder")
-                    .accessibilityIdentifier("vocabulary.file")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
         .onTabShown { store.reloadIfChanged() }
+        .onChange(of: search) {
+            termPager.page = 0
+            candidatePager.page = 0
+        }
+        .onChange(of: showAllCandidates) { candidatePager.page = 0 }
     }
 
     private func add() {
@@ -89,14 +100,14 @@ struct VocabularyView: View {
     }
 
     /// Seen in your edits: candidates seen in 2+ dictations or judged misheard, the rest behind Show
-    /// all. Not shown with none.
+    /// all; 50 a page either way. Not shown with none.
     @ViewBuilder private var candidatesSection: some View {
         let all = candidates
         let listed = all.filter { $0.seen >= 2 || $0.misheard }
         let shown = showAllCandidates ? all : listed
         if !all.isEmpty {
             Section {
-                ForEach(shown) { candidate in
+                ForEach(candidatePager.slice(shown)) { candidate in
                     VocabularyCandidateRow(candidate: candidate, learnAfter: max(learnAfter, 1), store: store)
                 }
                 if all.count > listed.count {
@@ -107,28 +118,26 @@ struct VocabularyView: View {
             } header: {
                 Text("Seen in your edits")
             } footer: {
-                Text(learning ? "Words you fixed in Corrections. A term fixed in \(max(learnAfter, 1)) dictations is added on its own."
-                              : "Words you fixed in Corrections. Use vocabulary is off, so none is added on its own.")
-                    .font(.callout).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    PageBar(pager: $candidatePager, total: shown.count, id: "vocabulary.candidates")
+                    Text(learning ? "Words you fixed in Corrections. A term fixed in \(max(learnAfter, 1)) dictations is added on its own."
+                                  : "Words you fixed in Corrections. Use vocabulary is off, so none is added on its own.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
             }
         }
     }
 
     /// Not dismissed or added yet, most seen first; those matching `search`.
     private var candidates: [VocabularyCandidate] {
-        let query = search.trimmingCharacters(in: .whitespaces)
-        let open = store.candidates.filter { !$0.dismissed && !$0.added && ($0.seen > 0 || $0.misheard) }.filter { candidate in
-            query.isEmpty || ([candidate.term] + candidate.heard.map(\.text)).contains { $0.localizedCaseInsensitiveContains(query) }
-        }
+        let open = store.candidates.filter { !$0.dismissed && !$0.added && ($0.seen > 0 || $0.misheard) }
+            .searched(search) { [$0.term] + $0.heard.map(\.text) }
         return open.enumerated().sorted { $0.element.seen != $1.element.seen ? $0.element.seen > $1.element.seen : $0.offset < $1.offset }.map(\.element)
     }
 
     /// Newest first; those whose term or variants have `search` in them.
     private var matching: [VocabularyEntry] {
-        let query = search.trimmingCharacters(in: .whitespaces)
-        return store.entries.reversed().filter { entry in
-            query.isEmpty || ([entry.term] + entry.heardAs).contains { $0.localizedCaseInsensitiveContains(query) }
-        }
+        Array(store.entries.reversed()).searched(search) { [$0.term] + $0.heardAs }
     }
 }
 

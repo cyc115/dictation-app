@@ -87,6 +87,31 @@ final class VocabularyUITests: XCTestCase {
         XCTAssertNotNil(hosted.element(id: "vocabulary.row.Codex"))
     }
 
+    /// 50 terms a page; the header still counts them all. Seen in your edits' Show all is paged too.
+    func testLongListsArePaged() throws {
+        let store = makeVocabulary(self)
+        for n in 1...60 { store.add(term: "Term " + String(format: "%03d", n)) }
+        store.updateCandidates((1...55).map { n in
+            VocabularyCandidate(term: "Seen " + String(format: "%03d", n), heard: [.init(text: "seen \(n)", dictations: [UUID()])])
+        }, learnAfter: 3)
+        let hosted = host(VocabularyView(store: store), size: NSSize(width: 760, height: 6_000))
+        func label(_ id: String) -> String? { hosted.element(id: id + ".page.label").flatMap { $0.label ?? $0.value } }
+        XCTAssertEqual(label("vocabulary"), "1–50 of 60")
+        XCTAssertTrue(hosted.allText.contains("Your terms (60)"), "the header keeps the total")
+        XCTAssertNotNil(hosted.element(id: "vocabulary.row.Term 060"), "newest first")
+        XCTAssertNil(hosted.element(id: "vocabulary.row.Term 001"))
+        hosted.click(try XCTUnwrap(hosted.element(id: "vocabulary.page.next")))
+        XCTAssertEqual(label("vocabulary"), "51–60 of 60")
+        XCTAssertNotNil(hosted.element(id: "vocabulary.row.Term 001"))
+
+        XCTAssertNil(label("vocabulary.candidates"), "each seen once: behind Show all")
+        hosted.click(try XCTUnwrap(hosted.element(id: "vocabulary.candidates.showAll")))
+        XCTAssertEqual(label("vocabulary.candidates"), "1–50 of 55")
+        hosted.click(try XCTUnwrap(hosted.element(id: "vocabulary.candidates.page.next")))
+        XCTAssertEqual(label("vocabulary.candidates"), "51–55 of 55")
+        XCTAssertEqual(label("vocabulary"), "51–60 of 60", "each list keeps its own page")
+    }
+
     /// Candidates as the idle pass leaves them: Claude seen in 2 dictations, HRV and GeForce Now in one.
     private func storeWithCandidates() -> VocabularyStore {
         let store = makeVocabulary(self)
