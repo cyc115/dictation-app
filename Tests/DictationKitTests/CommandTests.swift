@@ -527,6 +527,39 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual(mode.history.commands, [again])
     }
 
+    /// A built-in switched off after it ran isn't run again from History's ↻.
+    @MainActor
+    func testRunAgainOfABuiltInNowOffRunsNothing() async {
+        let mode = makeMode(CommandDecision(command: nil, confidence: 1))
+        var off: Set<String> = [Command.brightness.name]
+        mode.isOn = { !off.contains($0.name) && $0.defaultOn }
+        let first = CommandRun(said: "brighter", command: "brightness", choice: "+10", ok: true, result: "Brightness 60%")
+        let again = await mode.again(first)
+        XCTAssertEqual(ran, [])
+        XCTAssertFalse(again.ok)
+        XCTAssertEqual(again.result, "brightness is off. Turn it on in Commands.")
+        off = []
+        _ = await mode.again(first)
+        XCTAssertEqual(ran, ["brightness +10"], "on again: it runs")
+    }
+
+    /// "repeat" doesn't run a built-in that's off now either (read-aloud ships off).
+    @MainActor
+    func testRepeatOfABuiltInNowOffRunsNothing() async {
+        let mode = makeMode(CommandDecision(command: "repeat", confidence: 0.9))
+        var read = 0
+        mode.system[Command.readAloud.name] = { _, _ in read += 1; return CommandResult(ok: true, message: "Reading") }
+        mode.history.addCommand(CommandRun(said: "read this", command: "read-aloud", ok: true, result: "Reading"))
+        let again = await mode.handle("repeat", apiKey: "k")
+        XCTAssertEqual(read, 0)
+        XCTAssertEqual(again.command, "repeat")
+        XCTAssertFalse(again.ok)
+        XCTAssertEqual(again.result, "read-aloud is off. Turn it on in Commands.")
+        mode.isOn = { _ in true }
+        _ = await mode.handle("repeat", apiKey: "k")
+        XCTAssertEqual(read, 1)
+    }
+
     func testThePillSaysHowItWent() {
         XCTAssertEqual(CommandRun(said: "mute", command: "volume", choice: "mute", ok: true, result: "Muted").message,
                        PillMessage(title: "Muted", tone: .done, seconds: 1.5))

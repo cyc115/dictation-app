@@ -129,6 +129,10 @@ final class CommandMode {
     /// `apiKey`: nil when it's run again from History, which doesn't create.
     @MainActor
     private func perform(_ name: String, choice: String?, said: String, apiKey: String?, among commands: [Command]) async -> CommandResult {
+        // A built-in switched off since (History's ↻, "repeat") runs nothing.
+        if let builtIn = Command.builtIn.first(where: { $0.name == name }), !isOn(builtIn) {
+            return CommandResult(ok: false, message: "\(name) is off. Turn it on in Commands.")
+        }
         switch name {
         case Command.pressReturn.name:
             pressReturn()
