@@ -311,8 +311,13 @@ final class ReaderPlayerTests: XCTestCase {
         output.finishAll()
         XCTAssertEqual(events.suffix(2), [.chunkChanged(1), .bufferingStarted])
         player.end(after: 1)
-        XCTAssertEqual(events.last, .finished)
+        XCTAssertEqual(events.suffix(2), [.chunkChanged(0), .finished], "back to the last one read, not the one waited for")
+        XCTAssertEqual(player.chunk, 0)
         XCTAssertEqual(player.playable, 1)
+        player.play(from: 3)
+        XCTAssertTrue(player.isFinished, "nothing past what was read")
+        player.play(from: 0)
+        XCTAssertFalse(player.isFinished)
     }
 
     func testTheLevelIsTheBuffersLoudness() {

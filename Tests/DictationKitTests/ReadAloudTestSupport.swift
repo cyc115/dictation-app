@@ -10,6 +10,10 @@ final class FakeVoice: ReadAloudVoice {
     /// (call number from 0, text) → what it sends, or the error it ends with.
     var respond: (Int, String) -> Result<[VoicePart], Error>
     var delay: TimeInterval = 0
+    /// Per call: an error to end with after its parts (a stream that breaks off part-way).
+    var breakAfter: ((Int) -> Error?)?
+    /// Per call, instead of `delay`.
+    var delayFor: ((Int) -> TimeInterval)?
 
     init(_ voice: ReadAloudConfig.Voice = ReadAloudConfig.english, respond: ((Int, String) -> Result<[VoicePart], Error>)? = nil) {
         self.voice = voice
@@ -36,14 +40,14 @@ final class FakeVoice: ReadAloudVoice {
     func speak(_ text: String) -> AsyncThrowingStream<VoicePart, Error> {
         let call = spoken.count
         spoken.append(text)
-        let result = respond(call, text), delay = delay
+        let result = respond(call, text), delay = delayFor?(call) ?? delay, brokeOff = breakAfter?(call)
         return AsyncThrowingStream { continuation in
             let task = Task {
                 if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
                 switch result {
                 case .success(let parts):
                     for part in parts { continuation.yield(part) }
-                    continuation.finish()
+                    continuation.finish(throwing: brokeOff)
                 case .failure(let error):
                     continuation.finish(throwing: error)
                 }

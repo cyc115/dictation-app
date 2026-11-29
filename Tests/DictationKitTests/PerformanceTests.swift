@@ -93,19 +93,19 @@ final class PerformanceTests: XCTestCase {
     func testReaderPillFrame() {
         var state = ReaderState(count: 5, at: 0)
         state.audioStarted(at: 0)
-        let pill = ReaderPillView(onClose: {}, onBack: {}, onToggle: {}, onNext: {})
-        pill.frame = NSRect(x: 0, y: 0, width: ReaderLook.width, height: PillLayout.height)
+        let pill = ReaderPill(onClose: {}, onBack: {}, onToggle: {}, onNext: {})  // ReadAloud.tick's path
         pill.apply(state.look(at: 1, level: 0.5, progress: 0.4, reduceMotion: false))
-        let bars = pill.bars.bitmapImageRepForCachingDisplay(in: pill.bars.bounds)!
+        let view = pill.view
+        let bars = view.bars.bitmapImageRepForCachingDisplay(in: view.bars.bounds)!
         var time: TimeInterval = 1
         assertFaster(than: 0.001, iterations: 500, "reader pill look + bars per frame") {
             time += 1.0 / 60
             pill.apply(state.look(at: time, level: Float(time.truncatingRemainder(dividingBy: 1)), progress: 0.4, reduceMotion: false))
-            pill.bars.cacheDisplay(in: pill.bars.bounds, to: bars)
+            view.bars.cacheDisplay(in: view.bars.bounds, to: bars)
         }
-        let whole = pill.bitmapImageRepForCachingDisplay(in: pill.bounds)!
+        let whole = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         assertFaster(than: 0.004, iterations: 100, "reader pill drawn whole") {
-            pill.cacheDisplay(in: pill.bounds, to: whole)
+            view.cacheDisplay(in: view.bounds, to: whole)
         }
     }
 

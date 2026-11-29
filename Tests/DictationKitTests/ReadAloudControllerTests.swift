@@ -95,6 +95,46 @@ final class ReadAloudControllerTests: XCTestCase {
         XCTAssertEqual(fakes.readAloud.pill.view.caption.stringValue, "Stopped early · 1 of \(reading.chunks.count)")
     }
 
+    /// Usually playback has caught up and is waiting on the chunk that fails (a timeout is 30 s, twice).
+    func testAReadingThatStopsWhilePlaybackWaitsEndsAtTheLastChunkRead() async throws {
+        let voice = FakeVoice { call, text in
+            call == 0 ? .success(FakeVoice.audio(seconds: Double(text.count) / 12)) : .failure(VoiceError(message: "timed out"))
+        }
+        voice.delayFor = { $0 == 0 ? 0 : 0.2 }
+        let fakes = makeReadAloud(self, selection: .text(threeChunks), voice: voice)
+        _ = await fakes.readAloud.readSelection()
+        try await Task.sleep(for: .milliseconds(50))
+        fakes.output.finishAll()
+        XCTAssertEqual(fakes.readAloud.state?.phase, .buffering, "waiting on chunk 2")
+        XCTAssertEqual(fakes.readAloud.state?.chunk, 1)
+        await waitForGeneration(fakes)
+        let count = try XCTUnwrap(fakes.store.last?.chunks.count)
+        XCTAssertEqual(fakes.readAloud.state?.phase, .done)
+        XCTAssertEqual(fakes.readAloud.pill.view.caption.stringValue, "Stopped early · 1 of \(count)")
+        XCTAssertEqual(fakes.readAloud.pill.view.look?.progress ?? 0, 1 / CGFloat(count), accuracy: 0.001)
+        fakes.readAloud.back()
+        XCTAssertEqual(fakes.readAloud.state?.phase, .playing, "⏮ at a stopped-early end: the last chunk read")
+        XCTAssertEqual(fakes.readAloud.state?.chunk, 0)
+    }
+
+    /// A stream that breaks after the first audio played: what came stays, and the reading ends there.
+    func testAFirstChunkThatBreaksOffPartWayIsKept() async throws {
+        let voice = FakeVoice { _, _ in .success(Array(FakeVoice.audio(seconds: 1).prefix(3))) }  // the format, then 0.4 s
+        voice.breakAfter = { _ in VoiceError(message: "connection lost") }
+        let fakes = makeReadAloud(self, selection: .text("A short paragraph to read. And another sentence."), voice: voice)
+        let result = await fakes.readAloud.readSelection()
+        XCTAssertEqual(result.message, "Reading")
+        await waitForGeneration(fakes)
+        let reading = try XCTUnwrap(fakes.store.last)
+        XCTAssertTrue(reading.stoppedEarly)
+        XCTAssertEqual(reading.ready, 1)
+        XCTAssertEqual(reading.durations.first ?? 0, 0.4, accuracy: 0.01)
+        XCTAssertEqual(voice.spoken.count, 1, "not asked again: some of it already played")
+        fakes.output.finishAll()
+        XCTAssertEqual(fakes.readAloud.state?.phase, .done)
+        XCTAssertTrue(fakes.readAloud.pill.isVisible)
+    }
+
     func testALaterChunkThatWorksTheSecondTimeCarriesOn() async throws {
         let voice = FakeVoice { call, text in
             call == 1 ? .failure(VoiceError(message: "HTTP 500")) : .success(FakeVoice.audio(seconds: Double(text.count) / 12))

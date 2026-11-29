@@ -97,7 +97,15 @@ final class ReaderPlayer {
     /// No chunk after the first `count` will come (the voice stopped early).
     func end(after count: Int) {
         end = count
-        if chunk >= playable, !isFinished { finish() }
+        if chunk >= playable, !isFinished {
+            // Already waiting for a chunk that won't come: the end is the last one read.
+            generation += 1
+            output.stop()
+            outstanding = 0
+            chunk = max(playable - 1, 0)
+            onEvent(.chunkChanged(chunk))
+            return finish()
+        }
         advanceIfChunkDone()
     }
 
@@ -119,6 +127,7 @@ final class ReaderPlayer {
 
     /// Plays from the start of chunk `index` (⏮, ⏭).
     func play(from index: Int) {
+        guard (0..<playable).contains(index) else { return }
         isPlaying = true
         seek(to: index)
     }
@@ -299,12 +308,15 @@ final class EngineOutput: ReaderOutput {
         playing = true
         guard format != nil else { return }  // nothing scheduled yet: started with the first buffer
         if !engine.isRunning { try? engine.start() }
+        guard engine.isRunning else { return }  // no output device: a player node on a stopped engine throws
         node.play()
     }
 
+    /// Paused or at the end: the engine pauses too, so a pill left open costs nothing.
     func pause() {
         playing = false
         node.pause()
+        engine.pause()
         setLevel(0)
     }
 

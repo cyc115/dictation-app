@@ -38,7 +38,9 @@ final class ReaderPill {
     func apply(_ look: ReaderLook) {
         view.apply(look)
         // Centred in a window as wide as the open pill, so opening out never resizes the window.
-        view.frame = NSRect(x: Self.margin + (ReaderLook.width - look.width) / 2, y: Self.margin, width: look.width, height: PillLayout.height)
+        let frame = NSRect(x: Self.margin + (ReaderLook.width - look.width) / 2, y: Self.margin, width: look.width, height: PillLayout.height)
+        guard frame != view.frame else { return }
+        view.frame = frame
         panel?.invalidateShadow()
     }
 

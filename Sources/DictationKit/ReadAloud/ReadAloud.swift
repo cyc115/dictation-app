@@ -154,8 +154,8 @@ final class ReadAloud {
 
     /// ⏮: restarts the chunk if more than 2 s in, else the one before; at the end, the last again.
     func back() {
-        guard let state, state.phase != .preparing, state.phase != .closed else { return }
-        play(from: state.backTarget(elapsed: player.time))
+        guard let state, state.phase != .preparing, state.phase != .closed, player.playable > 0 else { return }
+        play(from: min(state.backTarget(elapsed: player.time), player.playable - 1))  // a reading stopped early ends sooner
     }
 
     /// ⏭: the next chunk; from the last one, the end.
@@ -193,12 +193,20 @@ final class ReadAloud {
             let text = await cleaner.clean(start.chunks[index])
             guard !Task.isCancelled else { return }
             var spoken = await speak(text, chunk: index, reading: reading, voice: voice)
-            if case .failed(_, let played) = spoken, index > 0, !played, !Task.isCancelled {
+            if case .failed(_, let played) = spoken, index > 0, played == 0, !Task.isCancelled {
                 log.notice("chunk \(index + 1) of \(start.chunks.count) failed; trying it again")
                 spoken = await speak(text, chunk: index, reading: reading, voice: voice)
             }
             guard !Task.isCancelled else { return }
             switch spoken {
+            case .failed(let error, let played) where played > 0:
+                // A stream that broke part-way: what came has played (or will); the reading stops after it.
+                log.error("chunk \(index + 1) of \(start.chunks.count) broke off after \(String(format: "%.1f", played)) s: \(error.localizedDescription)")
+                reading.cleaned.append(text)
+                reading.durations.append(played)
+                reading.generationIDs.append("")
+                player.finishChunk(index)
+                return stopEarly(after: index + 1, reading: &reading)
             case .failed(let error, _):
                 return voiceFailed(error, chunk: index, reading: &reading)
             case .spoken(let seconds, let generationID):
@@ -215,8 +223,8 @@ final class ReadAloud {
 
     private enum Spoken {
         case spoken(seconds: TimeInterval, generationID: String?)
-        /// `played`: some of it already went to the player (a stream that broke part-way), so it isn't asked again.
-        case failed(Error, played: Bool)
+        /// `played`: seconds of it already handed to the player (a stream that broke part-way), so it isn't asked again.
+        case failed(Error, played: TimeInterval)
     }
 
     /// One chunk through the voice: a streaming voice's audio plays as it arrives; a whole-chunk
@@ -248,10 +256,10 @@ final class ReadAloud {
             }
         } catch {
             writer?.close()
-            return .failed(error, played: frames > 0 && streams)
+            return .failed(error, played: streams ? Double(frames) / rate : 0)
         }
         // Cancelled (✕, or a new reading): the player may hold another reading by now.
-        guard !Task.isCancelled else { writer?.close(); return .failed(CancellationError(), played: true) }
+        guard !Task.isCancelled else { writer?.close(); return .failed(CancellationError(), played: 0) }
         let seconds = Double(frames) / rate, expected = Self.minimumSeconds(text)
         if seconds < expected {
             log.notice("chunk \(chunk + 1): \(String(format: "%.1f", seconds)) s of audio for \(text.count) chars, expected at least "
@@ -267,7 +275,7 @@ final class ReadAloud {
             player.append(buffer, chunk: chunk)
         }
         writer?.close()
-        guard frames > 0 else { return .failed(VoiceError(message: "no audio"), played: false) }
+        guard frames > 0 else { return .failed(VoiceError(message: "no audio"), played: 0) }
         if chunk == 0 { firstAudioArrived() }
         return .spoken(seconds: seconds, generationID: generationID)
     }
@@ -289,11 +297,16 @@ final class ReadAloud {
             return
         }
         log.error("chunk \(chunk + 1) of \(reading.chunks.count) failed again; the reading stops after \(chunk)")
+        stopEarly(after: chunk, reading: &reading)
+    }
+
+    /// The reading ends after its first `count` chunks, which stay saved ("Stopped early · 3 of 5").
+    private func stopEarly(after count: Int, reading: inout Reading) {
         reading.stoppedEarly = true
         store.save(reading)
         if self.reading?.id == reading.id { self.reading = reading }
         update { $0.voiceStopped() }
-        player.end(after: chunk)
+        player.end(after: count)
     }
 
     private func firstAudioArrived() {
