@@ -26,6 +26,25 @@ final class ReadAloudTabTests: XCTestCase {
         XCTAssertEqual(fakes.store.readings.map(\.id), [readings[0].id, readings[1].id])
     }
 
+    /// 50 readings a page; the header counts them all.
+    func testManyReadingsArePaged() throws {
+        let fakes = makeReadAloud(self)
+        for n in 1...55 {
+            fakes.store.save(Reading(id: UUID(), date: fixedDate(2026, 11, 29, 14, 0).addingTimeInterval(TimeInterval(-n * 600)), app: "Safari",
+                                     selection: "Reading \(n)", chunks: ["Reading " + String(format: "%03d", n)],
+                                     model: ReadAloudConfig.english.model, voice: ReadAloudConfig.english.voice))
+        }
+        let hosted = host(ReadAloudView(store: fakes.store, readAloud: fakes.readAloud), size: NSSize(width: 760, height: 5_000))
+        let label = { hosted.element(id: "readAloud.page.label").flatMap { $0.label ?? $0.value } }
+        XCTAssertEqual(label(), "1–50 of 55")
+        XCTAssertTrue(hosted.allText.contains("Readings (55)"))
+        XCTAssertEqual(hosted.elements(id: "readAloud.row").count, 50)
+        hosted.click(try XCTUnwrap(hosted.element(id: "readAloud.page.next")))
+        XCTAssertEqual(label(), "51–55 of 55")
+        XCTAssertEqual(hosted.elements(id: "readAloud.row").count, 5)
+        XCTAssertTrue(hosted.allText.contains("Reading 055"))
+    }
+
     func testTheTabSearches() throws {
         let fakes = makeReadAloud(self)
         _ = try savedReadings(fakes.store)

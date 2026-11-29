@@ -8,6 +8,8 @@ struct ReadAloudView: View {
     let readAloud: ReadAloud
     var search = ""
     @State private var expanded: Set<UUID> = []
+    /// The readings' page (`Pager`); back to the first when the search changes.
+    @State private var pager = Pager()
 
     var body: some View {
         let shown = matching(store.readings)
@@ -19,7 +21,7 @@ struct ReadAloudView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("readAloud.empty")
                 }
-                ForEach(shown) { reading in
+                ForEach(pager.slice(shown)) { reading in
                     ReadingRow(reading: reading, expanded: expanded.contains(reading.id),
                                onExpand: { expanded.formSymmetricDifference([reading.id]) },
                                onReplay: { _ = readAloud.replay(reading.id) },
@@ -28,21 +30,21 @@ struct ReadAloudView: View {
             } header: {
                 Text("Readings (\(shown.count))")
             } footer: {
-                Text("Every reading's audio is kept for 7 days. ▶ plays the saved audio: it doesn't ask the voice again.")
-                    .font(.callout).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    PageBar(pager: $pager, total: shown.count, id: "readAloud")
+                    Text("Every reading's audio is kept for 7 days. ▶ plays the saved audio: it doesn't ask the voice again.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
             }
         }
         .formStyle(.grouped)
         .onTabShown { readAloud.prune() }
+        .onChange(of: search) { pager.page = 0 }
     }
 
     /// Readings whose text, app or voice has `search` in it.
     private func matching(_ readings: [Reading]) -> [Reading] {
-        let query = search.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return readings }
-        return readings.filter { reading in
-            ([reading.selection, reading.app ?? "", reading.language] + reading.cleaned).contains { $0.localizedCaseInsensitiveContains(query) }
-        }
+        readings.searched(search) { [$0.selection, $0.app ?? "", $0.language] + $0.cleaned }
     }
 }
 
