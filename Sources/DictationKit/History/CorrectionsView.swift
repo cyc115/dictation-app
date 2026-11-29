@@ -17,9 +17,12 @@ struct CorrectionsView: View {
     @FocusState private var focused: UUID?
     /// Bumped as `learn` changes, so the cards' fits follow a tune (the controller is optional, so it can't be observed directly).
     @State private var learnChanges = 0
+    /// The corrections' page (`Pager`); the Waiting group above them isn't paged.
+    @State private var pager = Pager()
 
     var body: some View {
         let _ = learnChanges  // read here so a tune's progress re-renders the cards' fits
+        let shown = shown, waiting = waiting
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Corrections").font(.largeTitle.bold())
@@ -41,9 +44,9 @@ struct CorrectionsView: View {
                     ScrollView {
                         LazyVStack(spacing: 12) {
                             if !waiting.isEmpty {
-                                WaitingGroup(entries: waiting, onAccept: store.accept, onDismiss: store.dismiss)
+                                WaitingGroup(entries: waiting, opened: editing, onAccept: store.accept, onDismiss: store.dismiss)
                             }
-                            ForEach(shown) { entry in
+                            ForEach(pager.slice(shown)) { entry in
                                 CorrectionCard(entry: entry, focused: $focused,
                                                suggesting: suggester.pending.contains(entry.id),
                                                suggestionError: suggester.failed[entry.id],
@@ -55,14 +58,20 @@ struct CorrectionsView: View {
                             }
                         }
                     }
+                    .id(pager.current(shown.count))  // a new page starts at its top
                     .overlay { if let learn { SweepOverlay(trigger: learn.sweep) } }
                     .onTabShown {
                         guard let editing else { return }
-                        proxy.scrollTo(editing, anchor: .center)
-                        // A waiting edit opens as it is, for Accept or Dismiss: no editor to put the cursor in.
-                        if store.entries.first(where: { $0.id == editing })?.isWaiting != true { focused = editing }
+                        // Its page first; once that page's cards are there, scroll to it and put the cursor in.
+                        if let index = shown.firstIndex(where: { $0.id == editing }) { pager.page = Pager.page(containing: index) }
+                        DispatchQueue.main.async {
+                            proxy.scrollTo(editing, anchor: .center)
+                            // A waiting edit opens as it is, for Accept or Dismiss: no editor to put the cursor in.
+                            if store.entries.first(where: { $0.id == editing })?.isWaiting != true { focused = editing }
+                        }
                     }
                 }
+                PageBar(pager: $pager, total: shown.count, id: "corrections")
             }
             HStack(spacing: 4) {
                 Text("Corrections are saved in")
@@ -76,6 +85,7 @@ struct CorrectionsView: View {
         .padding(24)
         // Kept hidden behind the other tabs (MainView), so a card mustn't keep the keyboard.
         .onTabHidden { focused = nil }
+        .onChange(of: search) { pager.page = 0 }
         .onReceive(learn?.objectWillChange.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()) { _ in
             DispatchQueue.main.async { learnChanges += 1 }
         }
@@ -83,29 +93,28 @@ struct CorrectionsView: View {
 
     /// Corrections, plus the one you're typing in even while it's empty (emptied ones go when you leave them).
     private var shown: [HistoryEntry] {
-        store.entries.filter { entry in (entry.correction != nil || entry.id == focused) && matches(entry, entry.correction) }
+        store.entries.filter { $0.correction != nil || $0.id == focused }.searched(search) { [$0.text, $0.correction ?? ""] }
     }
 
     /// Captured edits waiting for your Accept.
     private var waiting: [HistoryEntry] {
-        store.entries.filter { $0.isWaiting && $0.id != focused && matches($0, $0.capture?.edited) }
-    }
-
-    private func matches(_ entry: HistoryEntry, _ fix: String?) -> Bool {
-        let q = search.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty || entry.text.localizedCaseInsensitiveContains(q) || (fix ?? "").localizedCaseInsensitiveContains(q)
+        store.entries.filter { $0.isWaiting && $0.id != focused }.searched(search) { [$0.text, $0.capture?.edited ?? ""] }
     }
 }
 
 /// *Waiting for you*: edits you made right after a paste. Accept makes one a correction (Learn trains
-/// on it); Dismiss drops it. Until then it trains nothing.
+/// on it); Dismiss drops it. Until then it trains nothing. Not paged, but at most 50 shown, "and N
+/// more" under them: more than that means Learn is off or nothing's been accepted.
 struct WaitingGroup: View {
     @Environment(\.dateContext) private var dates
     let entries: [HistoryEntry]
+    /// The one opened from History's pencil: shown even when it's past the first 50.
+    var opened: UUID?
     let onAccept: (UUID) -> Void
     let onDismiss: (UUID) -> Void
 
     var body: some View {
+        let shown = Self.shown(entries, opened: opened)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Text("Waiting for you").font(.headline)
@@ -115,10 +124,25 @@ struct WaitingGroup: View {
             Text("You edited these right after they were pasted. Accept the ones that are fixes, so Learn can learn from them.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            ForEach(entries) { entry in card(entry) }
+            ForEach(shown) { entry in card(entry) }
+            if entries.count > shown.count {
+                Text("and \(entries.count - shown.count, format: .number) more")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("corrections.waiting.more")
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("corrections.waiting")
+    }
+
+    /// The first 50, and `opened` after them if it's further down.
+    static func shown(_ entries: [HistoryEntry], opened: UUID?) -> [HistoryEntry] {
+        var shown = Array(entries.prefix(Pager.pageSize))
+        if let opened, !shown.contains(where: { $0.id == opened }), let entry = entries.first(where: { $0.id == opened }) {
+            shown.append(entry)
+        }
+        return shown
     }
 
     private func card(_ entry: HistoryEntry) -> some View {

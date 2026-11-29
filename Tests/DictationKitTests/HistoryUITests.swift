@@ -185,6 +185,51 @@ final class CorrectionsUITests: XCTestCase {
         XCTAssertNil(store.entries[0].correction)
     }
 
+    /// 150 corrections, "Fixed 001" newest; `waiting` of them (the oldest) captured edits instead.
+    private func makeCorrections(_ count: Int = 150, waiting: Int = 0) -> URL {
+        let url = makeTempURL(self)
+        let entries = (1...count).map { (n: Int) -> HistoryEntry in
+            var entry = HistoryEntry(date: fixedDate(2026, 1, 6, 9, 0).addingTimeInterval(TimeInterval(-n * 600)),
+                                     text: "Dictation " + String(format: "%03d", n), duration: 1)
+            if n > count - waiting {
+                entry.capture = Capture(edited: "Edited " + String(format: "%03d", n), mode: .readback, app: "Notes")
+            } else {
+                entry.correction = "Fixed " + String(format: "%03d", n)
+            }
+            return entry
+        }
+        JSONFile.save(entries, to: url)
+        return url
+    }
+
+    /// History's pencil on a dictation whose correction is on page 3 opens page 3, at that card.
+    func testEditingOpensThePageItIsOn() throws {
+        let store = HistoryStore(fileURL: makeCorrections(), defaults: makeDefaults(self))
+        let services = makeServices(self, history: store)
+        let selection = TabSelection()
+        let hosted = host(MainView(selection: selection, services: services), size: NSSize(width: 860, height: 620))
+        let target = try XCTUnwrap(store.entries.first { $0.text == "Dictation 120" })
+        selection.editing = target.id  // as History's pencil does
+        selection.tab = .corrections
+        hosted.settle()
+        XCTAssertEqual(hosted.element(id: "corrections.page.label").flatMap { $0.label ?? $0.value }, "101–150 of 150")
+        XCTAssertTrue(hosted.elements(id: "corrections.wanted").contains { $0.value == "Fixed 120" }, "scrolled to its card")
+        XCTAssertFalse(hosted.allText.contains("Fixed 001"))
+    }
+
+    /// The Waiting group isn't paged: 50 cards, then "and N more"; the count says all of them.
+    func testWaitingGroupShowsFiftyAndSaysHowManyMore() throws {
+        let store = HistoryStore(fileURL: makeCorrections(60, waiting: 55), defaults: makeDefaults(self))
+        let hosted = host(CorrectionsView(store: store), size: NSSize(width: 760, height: 560))
+        XCTAssertEqual(hosted.elements(id: "corrections.waitingCard").count, 50)
+        XCTAssertEqual(hosted.element(id: "corrections.waiting.more").flatMap { $0.label ?? $0.value }, "and 5 more")
+        XCTAssertNil(hosted.element(id: "corrections.page.label"), "5 corrections: one page")
+
+        let last = try XCTUnwrap(store.entries.last)
+        XCTAssertEqual(WaitingGroup.shown(store.entries.filter(\.isWaiting), opened: last.id).last?.id, last.id,
+                       "one opened from History shows even past the first 50")
+    }
+
     /// The pencil on a dictation whose edit is waiting opens it as it is, instead of starting over
     /// from what the app wrote.
     func testThePencilOnAWaitingEditOpensIt() throws {
