@@ -14,7 +14,8 @@ class OverlayWindow {
 
     enum Mode { case hidden, listening, processing, message }
 
-    private static let bottomMargin: CGFloat = 28
+    /// The pill's bottom edge above the screen's visible bottom (the reader pill sits a row above it).
+    static let bottomMargin: CGFloat = 28
     /// Clear space around the pill inside its window, for the ready glow and bounce to draw into.
     static let glowMargin: CGFloat = 16
 

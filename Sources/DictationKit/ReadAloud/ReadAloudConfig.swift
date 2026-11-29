@@ -50,6 +50,6 @@ enum ReadAloudConfig {
     static let violet = (red: CGFloat(183), green: CGFloat(148), blue: CGFloat(255))
 
     /// The reader pill's bottom edge above the screen's visible bottom: the dictation pill's spot
-    /// (`OverlayWindow.bottomMargin`, 28, private there) plus its height plus a 10 pt gap, so the two never overlap.
-    static let pillBottom: CGFloat = 28 + PillLayout.height + 10
+    /// plus its height plus a 10 pt gap, so the two never overlap.
+    static let pillBottom: CGFloat = OverlayWindow.bottomMargin + PillLayout.height + 10
 }
