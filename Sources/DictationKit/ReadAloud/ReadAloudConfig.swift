@@ -46,6 +46,25 @@ enum ReadAloudConfig {
     /// ⏮ more than this far into a chunk restarts it; otherwise it goes to the previous one.
     static let restartAfter: TimeInterval = 2
 
+    /// The pill's speed chip: each click the next, after the last back to the first. Pitch stays.
+    static let speeds: [Double] = [1, 1.1, 1.2, 1.3, 1.5, 1.7, 2]
+
+    static func nextSpeed(after speed: Double) -> Double {
+        let index = speeds.firstIndex(of: snapSpeed(speed)) ?? 0
+        return speeds[(index + 1) % speeds.count]
+    }
+
+    /// The step nearest `value` (a saved value that isn't one, say from an older build).
+    static func snapSpeed(_ value: Double) -> Double {
+        guard value.isFinite else { return 1 }
+        return speeds.min { abs($0 - value) < abs($1 - value) } ?? 1
+    }
+
+    /// "1×", "1.5×", "2×".
+    static func speedLabel(_ speed: Double) -> String {
+        (speed == speed.rounded() ? String(Int(speed)) : String(format: "%.1f", speed)) + "×"
+    }
+
     /// Reader violet, #B794FF: the bars, the edge while playing, the progress line.
     static let violet = (red: CGFloat(183), green: CGFloat(148), blue: CGFloat(255))
 

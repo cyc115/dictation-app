@@ -13,7 +13,10 @@ import Foundation
 /// - Reduce Motion: no sweep, no opening animation.
 struct ReaderLook: Equatable {
     static let preparingWidth: CGFloat = 116
-    static let width: CGFloat = 252
+    /// The speed chip, wide enough for its widest step ("1.5×"; `SpeedChip.neededWidth`).
+    static let speedChipWidth: CGFloat = 34
+    /// The design's 252, plus the speed chip and its gap.
+    static let width: CGFloat = 252 + speedChipWidth + 4
     static let openDuration: TimeInterval = 0.38
     static let barCount = PillLook.barCount
     /// Bar height in points (the bars' box).
@@ -49,6 +52,8 @@ struct ReaderLook: Equatable {
     var progressAlpha: CGFloat
     var toggle: Toggle
     var nextEnabled: Bool
+    /// The speed chip's label: "1×", "1.5×".
+    var speed: String
 
     static func violet(alpha: CGFloat = 1) -> PillLook.RGBA {
         let v = ReadAloudConfig.violet
@@ -108,6 +113,7 @@ struct ReaderLook: Equatable {
         }
         toggle = state.phase == .done ? .replay : state.phase == .paused ? .play : .pause
         nextEnabled = state.phase != .done
+        speed = ReadAloudConfig.speedLabel(state.speed)
     }
 
     /// The warm-up sweep's opacities, as the dictation pill's (`PillLook.waiting`); still with Reduce Motion.

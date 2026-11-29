@@ -6,6 +6,7 @@ import XCTest
 private final class SilentOutput: ReaderOutput {
     var level: Float { 0 }
     var onReset: (() -> Void)?
+    var rate: Float = 1
     func schedule(_ buffer: AVAudioPCMBuffer, played: @escaping () -> Void) { DispatchQueue.main.async(execute: played) }
     func play() {}
     func pause() {}

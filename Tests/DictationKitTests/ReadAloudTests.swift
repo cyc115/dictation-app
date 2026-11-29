@@ -100,6 +100,33 @@ final class ReadAloudPiecesTests: XCTestCase {
         XCTAssertFalse(ReadAloudConfig.chinese.streams)
     }
 
+    // MARK: Speed
+
+    func testTheSpeedChipCyclesThroughItsStepsAndWraps() {
+        var speed = 1.0, seen: [Double] = []
+        for _ in ReadAloudConfig.speeds {
+            speed = ReadAloudConfig.nextSpeed(after: speed)
+            seen.append(speed)
+        }
+        XCTAssertEqual(seen, [1.1, 1.2, 1.3, 1.5, 1.7, 2, 1], "after 2× back to 1×")
+        XCTAssertEqual(ReadAloudConfig.speeds.map(ReadAloudConfig.speedLabel), ["1×", "1.1×", "1.2×", "1.3×", "1.5×", "1.7×", "2×"])
+        XCTAssertEqual(ReadAloudConfig.snapSpeed(1.45), 1.5)
+        XCTAssertEqual(ReadAloudConfig.snapSpeed(9), 2)
+        XCTAssertEqual(ReadAloudConfig.snapSpeed(.nan), 1)
+        XCTAssertEqual(ReadAloudConfig.nextSpeed(after: 1.62), 2, "off-step: from its nearest (1.7)")
+        XCTAssertLessThanOrEqual(SpeedChip.neededWidth, ReaderLook.speedChipWidth, "every label fits the chip's fixed width")
+    }
+
+    func testTheSpeedIsSavedAcrossLaunchesAndSnapsToAStep() {
+        let defaults = makeDefaults(self)
+        let settings = makeSettings(self, defaults: defaults)
+        XCTAssertEqual(settings.readAloudSpeed, 1, "1× until you change it")
+        settings.readAloudSpeed = 1.5
+        XCTAssertEqual(makeSettings(self, defaults: defaults).readAloudSpeed, 1.5, "a new launch reads it back")
+        defaults.set(1.62, forKey: "readAloudSpeed")
+        XCTAssertEqual(makeSettings(self, defaults: defaults).readAloudSpeed, 1.7)
+    }
+
     // MARK: ReaderState
 
     func testAReadingGoesFromPreparingToPlayingToDone() {
@@ -367,6 +394,21 @@ final class ReaderPlayerTests: XCTestCase {
         XCTAssertTrue(player.isFinished, "nothing past what was read")
         player.play(from: 0)
         XCTAssertFalse(player.isFinished)
+    }
+
+    /// At 2× the audio plays in half the time, but where it is (progress, the 2 s rule) counts the
+    /// audio's own seconds: they come from the buffers that played, not the clock.
+    func testPositionCountsAudioTimeWhateverTheSpeed() {
+        let output = FakeOutput()
+        output.rate = 2
+        let player = ReaderPlayer(output: output)
+        player.load(count: 1)
+        for _ in 0..<5 { player.append(buffer(), chunk: 0) }
+        player.finishChunk(0)
+        player.play()
+        output.finish(3)
+        XCTAssertEqual(player.time, 0.6, accuracy: 0.001)
+        XCTAssertEqual(player.duration(of: 0) ?? 0, 1, accuracy: 0.001)
     }
 
     func testTheLevelIsTheBuffersLoudness() {

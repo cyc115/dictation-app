@@ -32,6 +32,8 @@ struct ReaderState: Equatable {
     private(set) var sweepSince: TimeInterval
     /// Some audio has come out.
     private(set) var heard = false
+    /// The speed chip's step.
+    private(set) var speed: Double = 1
 
     /// A new reading: preparing.
     init(count: Int, at time: TimeInterval) {
@@ -118,6 +120,8 @@ struct ReaderState: Equatable {
     mutating func voiceStopped() { stoppedEarly = true }
 
     mutating func closed() { phase = .closed }
+
+    mutating func setSpeed(_ speed: Double) { self.speed = speed }
 
     /// Where ⏮ goes: more than `ReadAloudConfig.restartAfter` into a chunk it restarts it, otherwise
     /// the previous one (the first just restarts). At the end, the last chunk again.

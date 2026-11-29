@@ -375,6 +375,25 @@ final class ReadAloudControllerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: fakes.store.folder(id).path))
     }
 
+    /// The speed you chose last is where every reading (and replay) starts; the chip moves it at once.
+    func testAReadingStartsAtTheSavedSpeed() async throws {
+        let fakes = makeReadAloud(self, selection: .text(threeChunks))
+        fakes.speed.value = 1.5
+        _ = await fakes.readAloud.readSelection()
+        XCTAssertEqual(fakes.output.rate, 1.5)
+        XCTAssertEqual(fakes.readAloud.state?.speed, 1.5)
+        XCTAssertEqual(fakes.readAloud.pill.view.speedChip.text, "1.5×")
+        fakes.readAloud.nextSpeed()
+        XCTAssertEqual(fakes.output.rate, 1.7, "at once, on the audio playing")
+        XCTAssertEqual(fakes.speed.value, 1.7, "saved")
+        await waitForGeneration(fakes)
+        fakes.readAloud.close()
+        fakes.output.rate = 1
+        XCTAssertEqual(fakes.readAloud.replay().message, "Replaying")
+        XCTAssertEqual(fakes.output.rate, 1.7, "replays too")
+        XCTAssertEqual(fakes.readAloud.pill.view.speedChip.text, "1.7×")
+    }
+
     func testTheCommandsRunThroughCommandMode() async throws {
         let fakes = makeReadAloud(self, selection: .text("Read me, please."))
         let services = makeServices(self, readAloud: fakes.readAloud)

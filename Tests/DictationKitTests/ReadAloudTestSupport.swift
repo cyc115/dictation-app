@@ -73,6 +73,7 @@ final class FakeOutput: ReaderOutput {
     private(set) var events: [String] = []
     var level: Float = 0.5
     var onReset: (() -> Void)?
+    var rate: Float = 1
 
     func schedule(_ buffer: AVAudioPCMBuffer, played: @escaping () -> Void) { scheduled.append((buffer, played)) }
     func play() { events.append("play") }
@@ -96,8 +97,14 @@ final class FakeOutput: ReaderOutput {
 }
 
 /// Read Aloud with every part faked: no clipboard, network, model or sound; readings in a temp folder.
+/// The saved speed, as `AppSettings.readAloudSpeed` keeps it.
+final class SpeedSetting {
+    var value: Double = 1
+}
+
 struct ReadAloudFakes {
     let readAloud: ReadAloud
+    let speed: SpeedSetting
     let voice: FakeVoice
     let cleaner: FakeCleaner
     let output: FakeOutput
@@ -108,15 +115,17 @@ func makeReadAloud(_ test: XCTestCase, key: String? = "test-key", selection: Sel
                    voice: FakeVoice = FakeVoice(), store: ReadingStore? = nil, log: CloudLog = CloudLog { _, _ in }) -> ReadAloudFakes {
     let cleaner = FakeCleaner(), output = FakeOutput()
     let store = store ?? ReadingStore(directory: makeTempURL(test, "Readings"))
+    let speed = SpeedSetting()
     let parts = ReadAloud.Parts(selection: { selection }, apiKey: { key }, frontApp: { "Notes" },
-                                voice: { _, _ in voice }, cleaner: { _ in cleaner }, output: output)
+                                voice: { _, _ in voice }, cleaner: { _ in cleaner }, output: output,
+                                speed: { speed.value }, setSpeed: { speed.value = $0 })
     let readAloud = ReadAloud(store: store, parts: parts, log: log)
     MainActor.assumeIsolated {
         readAloud.pill.makePanel = { OffscreenPanel(contentRect: $0, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false) }
         readAloud.reduceMotion = { false }
     }
     test.addTeardownBlock { @MainActor in readAloud.close() }
-    return ReadAloudFakes(readAloud: readAloud, voice: voice, cleaner: cleaner, output: output, store: store)
+    return ReadAloudFakes(readAloud: readAloud, speed: speed, voice: voice, cleaner: cleaner, output: output, store: store)
 }
 
 /// Saved readings for the tab, with audio, at fixed dates.

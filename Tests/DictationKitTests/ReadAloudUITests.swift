@@ -33,6 +33,22 @@ final class ReadAloudUITests: XCTestCase {
         XCTAssertEqual(hosted.elements(id: "reader.toggle").count, 1)
     }
 
+    /// A click on the speed chip, as a user's: the next step, on the label and the speakers.
+    func testClickingTheSpeedChipSpeedsUpTheReading() async throws {
+        let fakes = makeReadAloud(self, selection: .text("A short paragraph to read. And another sentence."))
+        _ = await fakes.readAloud.readSelection()
+        let pill = fakes.readAloud.pill.view
+        let hosted = host(PillHost(pill: pill).frame(width: ReaderLook.width, height: PillLayout.height),
+                          size: NSSize(width: ReaderLook.width + 2 * ReaderPill.margin, height: PillLayout.height + 2 * ReaderPill.margin))
+        let chip = try XCTUnwrap(hosted.element(id: "reader.speed"))
+        XCTAssertEqual(chip.label, "Speed 1×")
+        XCTAssertTrue(hosted.click(chip))
+        XCTAssertEqual(fakes.output.rate, 1.1)
+        XCTAssertEqual(fakes.speed.value, 1.1)
+        XCTAssertEqual(hosted.element(id: "reader.speed")?.label, "Speed 1.1×")
+        XCTAssertEqual(pill.speedChip.text, "1.1×")
+    }
+
     func testTheRealPillDrivesTheReading() async throws {
         let fakes = makeReadAloud(self, selection: .text("A short paragraph to read. And another sentence."))
         _ = await fakes.readAloud.readSelection()

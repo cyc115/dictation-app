@@ -17,6 +17,8 @@ protocol ReaderOutput: AnyObject {
     /// The output changed under it (headphones plugged in, a Bluetooth headset switching to call mode)
     /// and dropped what was scheduled: set by the player, called on the main queue.
     var onReset: (() -> Void)? { get set }
+    /// Playback speed, pitch kept (1 = as recorded). Applies at once to what's playing.
+    var rate: Float { get set }
 }
 
 /// What the player tells the reader pill.
@@ -305,6 +307,9 @@ enum PCM {
 final class EngineOutput: ReaderOutput {
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
+    /// Between the player and the mixer: the speed chip, pitch kept.
+    private let timePitch = AVAudioUnitTimePitch()
+    var rate: Float = 1 { didSet { timePitch.rate = rate } }
     private var format: AVAudioFormat?
     private let lock = NSLock()
     private var shownLevel: Float = 0
@@ -316,6 +321,7 @@ final class EngineOutput: ReaderOutput {
 
     init() {
         engine.attach(node)
+        engine.attach(timePitch)
         // A new output device stops the engine and drops the scheduled buffers.
         configurationChanges = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine,
                                                                       queue: .main) { [weak self] _ in
@@ -341,7 +347,9 @@ final class EngineOutput: ReaderOutput {
         if wasRunning { engine.stop() }
         node.removeTap(onBus: 0)
         engine.disconnectNodeOutput(node)
-        engine.connect(node, to: engine.mainMixerNode, format: format)
+        engine.disconnectNodeOutput(timePitch)
+        engine.connect(node, to: timePitch, format: format)
+        engine.connect(timePitch, to: engine.mainMixerNode, format: format)
         node.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in self?.setLevel(ReaderLevel.level(buffer)) }
         self.format = format
         if wasRunning { try? engine.start() }

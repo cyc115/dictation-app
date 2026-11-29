@@ -27,12 +27,16 @@ final class ReadAloud {
         var voice: (ReadAloudConfig.Voice, String) -> ReadAloudVoice
         var cleaner: (String) -> SpeechCleaning
         var output: ReaderOutput
+        /// The saved speed (`AppSettings.readAloudSpeed`), and saving a new one.
+        var speed: () -> Double = { 1 }
+        var setSpeed: (Double) -> Void = { _ in }
     }
 
     nonisolated(unsafe) let store: ReadingStore
     nonisolated(unsafe) let player: ReaderPlayer
     private(set) lazy var pill = ReaderPill(onClose: { [weak self] in self?.close() }, onBack: { [weak self] in self?.back() },
-                                            onToggle: { [weak self] in self?.toggle() }, onNext: { [weak self] in self?.next() })
+                                            onToggle: { [weak self] in self?.toggle() }, onNext: { [weak self] in self?.next() },
+                                            onSpeed: { [weak self] in self?.nextSpeed() })
     private nonisolated(unsafe) let parts: Parts
     private let log: CloudLog
     var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
@@ -79,7 +83,9 @@ final class ReadAloud {
             frontApp: { NSWorkspace.shared.frontmostApplication?.localizedName },
             voice: { OpenRouterVoice(voice: $0, apiKey: $1, log: log) },
             cleaner: { SpeechCleaner(apiKey: $0, log: log) },
-            output: EngineOutput()), log: log)
+            output: EngineOutput(),
+            speed: { [weak settings] in settings?.readAloudSpeed ?? 1 }, setSpeed: { [weak settings] in settings?.readAloudSpeed = $0 }),
+            log: log)
     }
 
     /// Audio is coming out (or about to): a relaunch now would cut it off. Paused or done isn't.
@@ -190,6 +196,14 @@ final class ReadAloud {
         let time = now()
         if state?.phase == .paused { update { $0.resume(at: time) } }
         player.play(from: chunk)
+    }
+
+    /// The speed chip: the next step, at once, pitch kept; saved for the next reading.
+    func nextSpeed() {
+        let speed = ReadAloudConfig.nextSpeed(after: parts.speed())
+        parts.setSpeed(speed)
+        player.output.rate = Float(speed)
+        update { $0.setSpeed(speed) }
     }
 
     /// ✕: the pill goes; any generation stops; what was saved stays (the Read Aloud tab has it).
@@ -400,6 +414,10 @@ final class ReadAloud {
     }
 
     private func open(_ state: ReaderState) {
+        var state = state
+        let speed = ReadAloudConfig.snapSpeed(parts.speed())  // the last one you chose, every reading and replay
+        state.setSpeed(speed)
+        player.output.rate = Float(speed)
         self.state = state
         tick()
         pill.show()

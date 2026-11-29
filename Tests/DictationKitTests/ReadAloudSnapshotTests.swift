@@ -57,6 +57,15 @@ final class ReadAloudSnapshotTests: XCTestCase {
         }
     }
 
+    func testPlayingFaster() throws {
+        try snapshot("reader-playing-1.5x") { state in
+            state.audioStarted(at: 0)
+            state.chunkChanged(to: 1)
+            state.setSpeed(1.5)
+            return 2
+        }
+    }
+
     func testStoppedEarly() throws {
         try snapshot("reader-stopped-early") { state in
             state.audioStarted(at: 0)

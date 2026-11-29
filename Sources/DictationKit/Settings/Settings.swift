@@ -305,6 +305,14 @@ final class AppSettings: ObservableObject {
         command.script != nil || (builtInChoices[command.name] ?? command.defaultOn)
     }
 
+    /// Read Aloud's speed (the pill's chip), one of `ReadAloudConfig.speeds`, kept across readings and
+    /// launches; a saved value that isn't one snaps to the nearest. No Settings row.
+    private static let readAloudSpeedKey = "readAloudSpeed"
+    var readAloudSpeed: Double {
+        get { (defaults.object(forKey: Self.readAloudSpeedKey) as? Double).map(ReadAloudConfig.snapSpeed) ?? 1 }
+        set { defaults.set(ReadAloudConfig.snapSpeed(newValue), forKey: Self.readAloudSpeedKey) }
+    }
+
     func setOn(_ on: Bool, builtIn command: Command) {
         objectWillChange.send()
         var choices = builtInChoices

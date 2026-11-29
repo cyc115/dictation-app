@@ -13,8 +13,9 @@ final class ReaderPill {
     /// Clear room around the pill in its window, for its shadow.
     static let margin = OverlayWindow.glowMargin
 
-    init(onClose: @escaping () -> Void, onBack: @escaping () -> Void, onToggle: @escaping () -> Void, onNext: @escaping () -> Void) {
-        view = ReaderPillView(onClose: onClose, onBack: onBack, onToggle: onToggle, onNext: onNext)
+    init(onClose: @escaping () -> Void, onBack: @escaping () -> Void, onToggle: @escaping () -> Void, onNext: @escaping () -> Void,
+         onSpeed: @escaping () -> Void = {}) {
+        view = ReaderPillView(onClose: onClose, onBack: onBack, onToggle: onToggle, onNext: onNext, onSpeed: onSpeed)
     }
 
     var isVisible: Bool { panel?.isVisible == true }
@@ -78,10 +79,14 @@ final class ReaderPillView: NSView {
     private let progress = NSView()
     private let onClose: () -> Void, onBack: () -> Void, onNext: () -> Void
     private(set) var look: ReaderLook?
+    /// Between the caption and ⏮: the speed, a click for the next step.
+    let speedChip: SpeedChip
     /// The look last laid out, bars left out.
     private var laidOut: ReaderLook?
 
-    init(onClose: @escaping () -> Void, onBack: @escaping () -> Void, onToggle: @escaping () -> Void, onNext: @escaping () -> Void) {
+    init(onClose: @escaping () -> Void, onBack: @escaping () -> Void, onToggle: @escaping () -> Void, onNext: @escaping () -> Void,
+         onSpeed: @escaping () -> Void = {}) {
+        speedChip = SpeedChip(action: onSpeed)
         self.onClose = onClose
         self.onBack = onBack
         self.onToggle = onToggle
@@ -99,7 +104,7 @@ final class ReaderPillView: NSView {
         progress.wantsLayer = true
         progress.layer?.cornerRadius = 0.75
         progress.layer?.backgroundColor = NSColor(rgba: ReaderLook.violet()).cgColor
-        for view in [bars, caption, progress, closeButton, backButton, nextButton] as [NSView] { addSubview(view) }
+        for view in [bars, caption, progress, closeButton, backButton, nextButton, speedChip] as [NSView] { addSubview(view) }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("Read aloud controls")
@@ -152,10 +157,13 @@ final class ReaderPillView: NSView {
         let text = ceil(caption.intrinsicContentSize.width) + 10  // room for the wider advances text gets at 2×
         // Centred under the bars; a long one ("Stopped early · 3 of 5") may run into ⏮'s clear edge, not its symbol.
         let captionWidth = max(108, min(text, 128)), center = bars.frame.midX
-        caption.frame = NSRect(x: min(max(center - captionWidth / 2, 32), backButton.frame.minX + 5 - captionWidth), y: 4,
+        speedChip.frame = NSRect(x: backButton.frame.minX - 4 - ReaderLook.speedChipWidth, y: (PillLayout.height - 18) / 2,
+                                 width: ReaderLook.speedChipWidth, height: 18)
+        speedChip.text = look.speed
+        caption.frame = NSRect(x: min(max(center - captionWidth / 2, 32), speedChip.frame.minX - 2 - captionWidth), y: 4,
                                width: captionWidth, height: 13)
         let controls = look.controlsAlpha
-        for view in [caption, backButton, nextButton] as [NSView] + [toggleButton].compactMap({ $0 }) {
+        for view in [caption, backButton, nextButton, speedChip] as [NSView] + [toggleButton].compactMap({ $0 }) {
             view.alphaValue = controls
             view.isHidden = controls == 0
         }
@@ -169,6 +177,67 @@ final class ReaderPillView: NSView {
         addSubview(button)
         toggleButton = button
         self.toggle = toggle
+    }
+}
+
+/// The speed chip: "1.5×" in the caption's style, on a faint pill, a fixed width so the pill doesn't
+/// jump as it cycles. Like `CircleButton`, a click doesn't bring the app forward.
+final class SpeedChip: NSView {
+    private let action: () -> Void
+    private let label = NSTextField(labelWithString: "")
+    private var pressed = false { didSet { layer?.backgroundColor = NSColor(white: 1, alpha: pressed ? 0.2 : 0.1).cgColor } }
+    static let font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
+
+    /// The widest step's label, with room around it.
+    static var neededWidth: CGFloat {
+        ReadAloudConfig.speeds.map { NSAttributedString(string: ReadAloudConfig.speedLabel($0), attributes: [.font: font]).size().width }
+            .max().map { ceil($0) + 8 } ?? 0
+    }
+
+    var text = "" {
+        didSet {
+            guard text != oldValue else { return }
+            label.stringValue = text
+            setAccessibilityLabel("Speed " + text)
+        }
+    }
+
+    init(action: @escaping () -> Void) {
+        self.action = action
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 9
+        layer?.backgroundColor = NSColor(white: 1, alpha: 0.1).cgColor
+        label.font = Self.font
+        label.textColor = NSColor(white: 1, alpha: 0.62)
+        label.alignment = .center
+        label.setAccessibilityElement(false)
+        addSubview(label)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityHelp("Reading speed: the next step")
+        setAccessibilityIdentifier("reader.speed")
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func layout() {
+        super.layout()
+        let height = ceil(label.intrinsicContentSize.height)
+        label.frame = NSRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height)
+    }
+
+    /// The whole chip takes the click, not its label.
+    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { pressed = true }
+    override func mouseUp(with event: NSEvent) {
+        pressed = false
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
+    }
+    override func accessibilityPerformPress() -> Bool {
+        action()
+        return true
     }
 }
 
