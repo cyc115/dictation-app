@@ -21,6 +21,7 @@ Select text in any app, go into command mode, say "read this". The app cleans th
 | On / off | Built-in commands get the same on/off toggle scripts have (Commands tab). `read-aloud` and `replay-reading` ship off. The Read Aloud tab shows only while `read-aloud` is on or saved readings exist |
 | Cleanup model | Default `deepseek/deepseek-v4.1-flash@Together,DeepInfra` (Cloud Flash's polish model), its own instructions file. A constant in `ReadAloudConfig` |
 | Colour | Reader violet, `#B794FF`: bars, the edge at 80 % while playing, the progress line. One constant |
+| Speed (Mike, Nov 29, after v1) | A speed chip in the pill, between the caption and ⏮: "1×". Each click goes to the next of 1, 1.1, 1.2, 1.3, 1.5, 1.7, 2, then back to 1. It changes the playing audio at once without changing pitch (`AVAudioUnitTimePitch` between the player node and the mixer), and applies to replays too. Saved in `AppSettings.readAloudSpeed` (UserDefaults, default 1), so it carries across readings and launches; no Settings UI |
 
 Measured (2026-11-29, bench key): Simba streams (first audio 0.32 s, 105 s of audio fully sent in 2.7 s). Gemini does not stream: a chunk arrives whole after generating at about 6× real time (60 Chinese chars → 2.9 s; 156 English chars → 2.4 s; 667 chars → 6.0 s), and reads every word at a steady pace. Gemini costs $0.55 per hour of audio (25 audio tokens/s at $6/1M, read from OpenRouter's generation record); Google has said it will double on 2027-01-01 (not confirmed for OpenRouter). Simba: $11.25/1M chars, about $0.60–0.70/h.
 
@@ -138,7 +139,7 @@ Simple, and easy to refactor later. The core dictation code changes as little as
 ## Out of scope (v1)
 
 - Apple voice or on-device Qwen3-TTS as a fallback or offline engine (the protocol leaves room).
-- Word-level highlighting, speed control, a voice picker in the pill.
+- Word-level highlighting, a voice picker in the pill.
 - A bench suite for the cleanup instructions (add one if the instructions get rewritten).
 - A Settings › Read Aloud section (voices and models are constants in `ReadAloudConfig` for now).
 - Sharing one panel between the dictation pill and the reader pill.
