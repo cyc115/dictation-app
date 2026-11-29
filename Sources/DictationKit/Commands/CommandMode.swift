@@ -133,10 +133,27 @@ final class CommandMode {
     static func offMessage(_ name: String) -> String { "\(name) is off. Turn it on in Commands." }
 
     /// The built-in that's off whose words (`Command.builtInWordList`, first match in its order) are in
-    /// `said`, ignoring case; nil when none. No model: "Read this." with read-aloud off.
+    /// `said` as a whole phrase, ignoring case; nil when none. No model: "Read this." with read-aloud off.
     func offBuiltIn(askedFor said: String) -> String? {
         let off = Set(Command.builtIn.filter { !isOn($0) }.map(\.name))
-        return Command.builtInWordList.first { off.contains($0.command) && said.range(of: $0.word, options: .caseInsensitive) != nil }?.command
+        return Command.builtInWordList.first { off.contains($0.command) && Self.contains(said, phrase: $0.word) }?.command
+    }
+
+    /// `phrase` in `text`, ignoring case, not inside a longer word ("mute" isn't in "commute"); Chinese
+    /// has no spaces, so a phrase of it matches anywhere.
+    static func contains(_ text: String, phrase: String) -> Bool {
+        var from = text.startIndex
+        while let found = text.range(of: phrase, options: .caseInsensitive, range: from..<text.endIndex) {
+            func joins(_ a: Character?, _ b: Character?) -> Bool {
+                guard let a, let b else { return false }
+                return a.isLetter && b.isLetter && a.isASCII && b.isASCII || (a.isNumber && b.isNumber)
+            }
+            let before = found.lowerBound > text.startIndex ? text[text.index(before: found.lowerBound)] : nil
+            let after = found.upperBound < text.endIndex ? text[found.upperBound] : nil
+            if !joins(before, phrase.first), !joins(phrase.last, after) { return true }
+            from = text.index(after: found.lowerBound)
+        }
+        return false
     }
 
     /// `apiKey`: nil when it's run again from History, which doesn't create.

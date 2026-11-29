@@ -10,6 +10,13 @@ final class ReadAloudControllerTests: XCTestCase {
         Array(repeating: "Paragraph \(n) has a sentence of about forty characters.", count: 8).joined(separator: " ")
     }.joined(separator: "\n\n")
 
+    /// Waits for `done` (awaited, so the main actor runs the reading meanwhile); fails after 5 s.
+    private func until(file: StaticString = #filePath, line: UInt = #line, _ done: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(5)
+        while !done(), Date() < end { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(done(), "timed out", file: file, line: line)
+    }
+
     /// Saved chunks are decoded off the main thread: give them a moment to land.
     /// Saved chunks are decoded off the main thread: waits until the chunk playing has its audio
     /// (or the reading is done), not a fixed time.
@@ -124,10 +131,10 @@ final class ReadAloudControllerTests: XCTestCase {
         let voice = FakeVoice { call, text in
             call == 0 ? .success(FakeVoice.audio(seconds: Double(text.count) / 12)) : .failure(VoiceError(message: "timed out"))
         }
-        voice.delayFor = { $0 == 0 ? 0 : 0.2 }
+        voice.delayFor = { $0 == 0 ? 0 : 0.5 }
         let fakes = makeReadAloud(self, selection: .text(threeChunks), voice: voice)
         _ = await fakes.readAloud.readSelection()
-        try await Task.sleep(for: .milliseconds(50))
+        try await until { fakes.store.last?.ready == 1 }  // chunk 1 saved; chunk 2 failing slowly
         fakes.output.finishAll()
         XCTAssertEqual(fakes.readAloud.state?.phase, .buffering, "waiting on chunk 2")
         XCTAssertEqual(fakes.readAloud.state?.chunk, 1)
@@ -348,8 +355,7 @@ final class ReadAloudControllerTests: XCTestCase {
         voice.delay = 5
         let fakes = makeReadAloud(self, selection: .text(threeChunks), voice: voice)
         let reading = Task { await fakes.readAloud.readSelection() }
-        try await Task.sleep(for: .milliseconds(50))
-        XCTAssertEqual(fakes.store.readings.count, 1)
+        try await until { fakes.store.readings.count == 1 }
         fakes.readAloud.close()
         let result = await reading.value
         XCTAssertEqual(result.message, "Stopped reading")

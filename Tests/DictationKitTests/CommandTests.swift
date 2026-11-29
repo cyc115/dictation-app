@@ -475,6 +475,10 @@ final class CommandTests: XCTestCase {
         let unrelated = await mode.handle("open the pod bay doors", apiKey: "k")
         XCTAssertEqual(unrelated.result, "Command not found")
         XCTAssertNil(mode.offBuiltIn(askedFor: "make it brighter"), "brightness is on: no hint")
+        XCTAssertEqual(mode.offBuiltIn(askedFor: "朗读一下"), "read-aloud", "Chinese has no spaces")
+        mode.isOn = { $0.name != Command.volume.name }
+        XCTAssertNil(mode.offBuiltIn(askedFor: "how long is my commute"), "a whole phrase, not inside a word")
+        XCTAssertEqual(mode.offBuiltIn(askedFor: "Mute, please"), "volume")
         XCTAssertEqual(ran, [])
     }
 
