@@ -47,6 +47,25 @@ final class CommandUITests: XCTestCase {
         return (hosted, folder, services)
     }
 
+    /// Yours, 50 a page; the header counts them all.
+    func testYoursArePaged() throws {
+        let scripts = Dictionary(uniqueKeysWithValues: (1...55).map { n in
+            (String(format: "cmd%03d.py", n), "\"\"\"Command number \(n).\"\"\"\nprint('ok')\n")
+        })
+        let (hosted, _, _) = try commandsTab(scripts)
+        hosted.window.setContentSize(NSSize(width: 760, height: 6_000))
+        hosted.settle()
+        let label = { hosted.element(id: "commands.page.label").flatMap { $0.label ?? $0.value } }
+        XCTAssertEqual(label(), "1–50 of 55")
+        XCTAssertTrue(hosted.allText.contains("Yours (55)"))
+        XCTAssertNotNil(hosted.element(id: "command.cmd050"))
+        XCTAssertNil(hosted.element(id: "command.cmd051"))
+        hosted.click(try XCTUnwrap(hosted.element(id: "commands.page.next")))
+        XCTAssertEqual(label(), "51–55 of 55")
+        XCTAssertNotNil(hosted.element(id: "command.cmd051"))
+        XCTAssertNotNil(hosted.element(id: "command.volume"), "the built-ins aren't paged")
+    }
+
     func testTheCommandsTabListsYoursAndTheBuiltIns() throws {
         let (hosted, _, _) = try commandsTab(["battery.py": battery])
         for name in Command.builtIn.map(\.name) + ["battery"] {

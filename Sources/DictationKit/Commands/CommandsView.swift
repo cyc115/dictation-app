@@ -16,6 +16,8 @@ struct CommandsView: View {
     @State private var order = Order.name
     /// The script whose delete is being confirmed, in its row.
     @State private var deleting: URL?
+    /// Yours' page (`Pager`); back to the first when the search or the order changes.
+    @State private var pager = Pager()
 
     private var folder: URL { mode.folder }
 
@@ -47,7 +49,7 @@ struct CommandsView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("commands.yours.empty")
                 }
-                ForEach(yours, id: \.self) { command in
+                ForEach(pager.slice(yours), id: \.self) { command in
                     CommandListRow(command: command, usage: usage[command.name], on: !list.disabled.contains(command),
                                deleting: $deleting, folder: folder, onChange: reload, onDelete: delete)
                 }
@@ -72,8 +74,11 @@ struct CommandsView: View {
                     }
                 }
             } footer: {
-                Text("A command is a Python script: its docstring's first line says what it does, and lines under “Choices:” what it can be told (value: meaning). It's run with uv. Say “fix” and a command's name, and what goes wrong, to have Claude Code fix it.")
-                    .font(.callout).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    PageBar(pager: $pager, total: yours.count, id: "commands")
+                    Text("A command is a Python script: its docstring's first line says what it does, and lines under “Choices:” what it can be told (value: meaning). It's run with uv. Say “fix” and a command's name, and what goes wrong, to have Claude Code fix it.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
             }
             Section("Built in (\(builtIn.count))") {
                 ForEach(builtIn, id: \.self) { command in
@@ -85,6 +90,8 @@ struct CommandsView: View {
         }
         .formStyle(.grouped)
         .onTabShown(perform: reload)
+        .onChange(of: search) { pager.page = 0 }
+        .onChange(of: order) { pager.page = 0 }
     }
 
     private func reload() { list.load(mode) }
@@ -97,12 +104,7 @@ struct CommandsView: View {
 
     /// The commands whose name, description or choices have `search` in them.
     private func matching(_ commands: [Command]) -> [Command] {
-        let query = search.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return commands }
-        return commands.filter { command in
-            ([command.name, command.summary] + (command.choicesFromThisMac ? [] : command.choices.map(\.value)))
-                .contains { $0.localizedCaseInsensitiveContains(query) }
-        }
+        commands.searched(search) { [$0.name, $0.summary] + ($0.choicesFromThisMac ? [] : $0.choices.map(\.value)) }
     }
 
     private func sorted(_ commands: [Command], _ usage: Usage) -> [Command] {
