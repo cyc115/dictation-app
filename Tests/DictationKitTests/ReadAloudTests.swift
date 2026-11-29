@@ -283,6 +283,30 @@ final class ReaderPlayerTests: XCTestCase {
         XCTAssertFalse(player.isFinished)
     }
 
+    /// Headphones plugged in mid-reading: the output drops what it had, and the chunk starts over
+    /// instead of waiting forever (which would also hold off a relaunch for good).
+    func testAnOutputThatDropsItsBuffersRestartsTheChunk() {
+        let output = FakeOutput()
+        let player = ReaderPlayer(output: output)
+        var events: [ReaderEvent] = []
+        player.onEvent = { events.append($0) }
+        player.load(count: 2)
+        for chunk in 0..<2 {
+            for _ in 0..<3 { player.append(buffer(), chunk: chunk) }
+            player.finishChunk(chunk)
+        }
+        player.play()
+        output.finish(4)
+        XCTAssertEqual(player.chunk, 1)
+        output.drop()
+        output.onReset?()
+        XCTAssertEqual(player.chunk, 1)
+        XCTAssertEqual(player.time, 0, "chunk 2 from its start")
+        XCTAssertEqual(output.scheduled.count, 3)
+        output.finishAll()
+        XCTAssertEqual(events.last, .finished)
+    }
+
     func testOnlyAFewSecondsAreQueuedAtATime() {
         let output = FakeOutput()
         let player = ReaderPlayer(output: output)

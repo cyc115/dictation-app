@@ -14,6 +14,9 @@ protocol ReaderOutput: AnyObject {
     func close()
     /// How loud what's playing is, 0…1 (`ReaderLevel`).
     var level: Float { get }
+    /// The output changed under it (headphones plugged in, a Bluetooth headset switching to call mode)
+    /// and dropped what was scheduled: set by the player, called on the main queue.
+    var onReset: (() -> Void)? { get set }
 }
 
 /// What the player tells the reader pill.
@@ -56,7 +59,17 @@ final class ReaderPlayer {
     /// queued in the engine at once.
     static let ahead = 16
 
-    init(output: ReaderOutput) { self.output = output }
+    init(output: ReaderOutput) {
+        self.output = output
+        output.onReset = { [weak self] in self?.restartChunk() }
+    }
+
+    /// The output dropped what was scheduled: the chunk playing starts over, rather than waiting
+    /// forever for buffers that will never say they played.
+    private func restartChunk() {
+        guard !isFinished, chunks.indices.contains(chunk) else { return }
+        seek(to: chunk)
+    }
 
     var count: Int { chunks.count }
     /// Chunks that will play: all, or as far as the voice got.
@@ -282,7 +295,21 @@ final class EngineOutput: ReaderOutput {
     /// Asked to play: a buffer scheduled before the engine had a format starts it.
     private var playing = false
 
-    init() { engine.attach(node) }
+    var onReset: (() -> Void)?
+    private var configurationChanges: NSObjectProtocol?
+
+    init() {
+        engine.attach(node)
+        // A new output device stops the engine and drops the scheduled buffers.
+        configurationChanges = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine,
+                                                                      queue: .main) { [weak self] _ in
+            guard let self, self.format != nil else { return }
+            if self.playing { try? self.engine.start() }
+            self.onReset?()
+        }
+    }
+
+    deinit { configurationChanges.map(NotificationCenter.default.removeObserver) }
 
     var level: Float { lock.withLock { shownLevel } }
     private func setLevel(_ level: Float) { lock.withLock { shownLevel = level } }

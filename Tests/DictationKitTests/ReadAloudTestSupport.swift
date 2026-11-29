@@ -72,6 +72,7 @@ final class FakeOutput: ReaderOutput {
     private(set) var scheduled: [(buffer: AVAudioPCMBuffer, played: () -> Void)] = []
     private(set) var events: [String] = []
     var level: Float = 0.5
+    var onReset: (() -> Void)?
 
     func schedule(_ buffer: AVAudioPCMBuffer, played: @escaping () -> Void) { scheduled.append((buffer, played)) }
     func play() { events.append("play") }
@@ -83,6 +84,9 @@ final class FakeOutput: ReaderOutput {
     func finish(_ count: Int = 1) {
         for _ in 0..<count where !scheduled.isEmpty { scheduled.removeFirst().played() }
     }
+
+    /// What's scheduled is lost, as a changed output device loses it (no `played` ever comes).
+    func drop() { scheduled = [] }
 
     /// Everything scheduled finishes, and whatever that schedules next, until nothing's left.
     func finishAll(limit: Int = 10_000) {

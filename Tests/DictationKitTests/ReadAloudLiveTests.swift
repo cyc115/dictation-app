@@ -5,6 +5,7 @@ import XCTest
 /// Speakers that play nothing and say each buffer played at once, so a live reading runs through.
 private final class SilentOutput: ReaderOutput {
     var level: Float { 0 }
+    var onReset: (() -> Void)?
     func schedule(_ buffer: AVAudioPCMBuffer, played: @escaping () -> Void) { DispatchQueue.main.async(execute: played) }
     func play() {}
     func pause() {}
