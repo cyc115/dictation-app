@@ -40,6 +40,79 @@ final class HistoryUITests: XCTestCase {
         XCTAssertEqual(hosted.element(id: "history.empty").flatMap { $0.label ?? $0.value }?.contains("Settings"), true)
     }
 
+    /// 120 dictations, newest first, "Book the flight 001", "Call the dentist 002", …: half match "flight".
+    private func makeLongStore() -> HistoryStore {
+        let url = makeTempURL(self)
+        let entries = (1...120).map { n in
+            HistoryEntry(date: fixedDate(2026, 1, 6, 9, 0).addingTimeInterval(Double(-n * 600)),
+                         text: (n % 2 == 1 ? "Book the flight " : "Call the dentist ") + String(format: "%03d", n), duration: 1)
+        }
+        JSONFile.save(entries, to: url)
+        return HistoryStore(fileURL: url, defaults: makeDefaults(self))
+    }
+
+    private func label(_ hosted: HostedView<some View>) -> String? {
+        hosted.element(id: "history.page.label").flatMap { $0.label ?? $0.value }
+    }
+
+    /// 50 a page; the bar counts the rows and steps through them.
+    func testLongHistoryIsPaged() throws {
+        let store = makeLongStore()
+        let hosted = host(HistoryView(store: store), size: NSSize(width: 760, height: 560))
+        XCTAssertEqual(label(hosted), "1–50 of 120")
+        XCTAssertEqual(hosted.element(id: "history.page.prev")?.isEnabled, false, "nothing before the first page")
+        XCTAssertTrue(hosted.allText.contains("Book the flight 001"))
+
+        hosted.click(try XCTUnwrap(hosted.element(id: "history.page.next")))
+        XCTAssertEqual(label(hosted), "51–100 of 120")
+        XCTAssertTrue(hosted.allText.contains("Book the flight 051"), "page 2 starts at row 51")
+        XCTAssertFalse(hosted.allText.contains("Book the flight 001"))
+
+        hosted.click(try XCTUnwrap(hosted.element(id: "history.page.next")))
+        XCTAssertEqual(label(hosted), "101–120 of 120")
+        XCTAssertEqual(hosted.element(id: "history.page.next")?.isEnabled, false, "nothing after the last page")
+        hosted.click(try XCTUnwrap(hosted.element(id: "history.page.prev")))
+        XCTAssertEqual(label(hosted), "51–100 of 120")
+    }
+
+    /// A new search goes back to page 1, and the bar counts the matches.
+    func testSearchGoesBackToTheFirstPage() throws {
+        let store = makeLongStore()
+        let search = SearchText()
+        let hosted = host(SearchedHistory(store: store, search: search), size: NSSize(width: 760, height: 560))
+        hosted.click(try XCTUnwrap(hosted.element(id: "history.page.next")))
+        XCTAssertEqual(label(hosted), "51–100 of 120")
+
+        search.text = "flight"
+        hosted.settle()
+        XCTAssertEqual(label(hosted), "1–50 of 60", "searches the whole list, not the page in front")
+        XCTAssertTrue(hosted.allText.contains("Book the flight 001"))
+        XCTAssertFalse(hosted.allText.contains("dentist"))
+
+        search.text = "dentist 120"
+        hosted.settle()
+        XCTAssertNil(hosted.element(id: "history.page.label"), "one page of matches: no bar")
+        XCTAssertEqual(hosted.elements(id: "history.row").count, 1)
+    }
+
+    /// Deletes past the page show the last page there is; down to 50, the bar goes.
+    func testDeletesClampThePageAndHideTheBar() throws {
+        let store = makeLongStore()
+        let hosted = host(HistoryView(store: store), size: NSSize(width: 760, height: 560))
+        hosted.click(try XCTUnwrap(hosted.element(id: "history.page.next")))
+        hosted.click(try XCTUnwrap(hosted.element(id: "history.page.next")))
+        XCTAssertEqual(label(hosted), "101–120 of 120")
+
+        for entry in store.entries.suffix(60) { store.delete(entry) }
+        hosted.settle()
+        XCTAssertEqual(label(hosted), "51–60 of 60")
+
+        for entry in store.entries.suffix(10) { store.delete(entry) }
+        hosted.settle()
+        XCTAssertNil(hosted.element(id: "history.page.label"))
+        XCTAssertTrue(hosted.allText.contains("Book the flight 001"))
+    }
+
     func testNewDictationAppearsLive() {
         let store = makeStore()
         let hosted = host(HistoryView(store: store), size: NSSize(width: 760, height: 560))
@@ -330,4 +403,15 @@ final class InsightsUITests: XCTestCase {
                       text("Average dictation speed"))
         XCTAssertTrue(text("Time saved").contains("hr"), text("Time saved"))
     }
+}
+
+/// The toolbar's search text, changed by a test while the page stays up (as MainView's field does).
+final class SearchText: ObservableObject {
+    @Published var text = ""
+}
+
+private struct SearchedHistory: View {
+    let store: HistoryStore
+    @ObservedObject var search: SearchText
+    var body: some View { HistoryView(store: store, search: search.text) }
 }

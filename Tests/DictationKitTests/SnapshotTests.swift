@@ -315,6 +315,21 @@ final class SnapshotTests: XCTestCase {
         assertSnapshot(of: hosted.hostingView, named: "history")
     }
 
+    /// Page 2 of 58 dictations: rows 51–58, the day that ran over from page 1 headed again, and the bar.
+    func testHistoryPageTwo() throws {
+        let url = makeTempURL(self)
+        let entries = (1...58).map { (n: Int) -> HistoryEntry in
+            let text = n % 3 == 0 ? "Dictation \(n): move the standup to Thursday." : "Dictation \(n)."
+            return HistoryEntry(date: fixedDate(2026, 1, 6, 18, 0).addingTimeInterval(TimeInterval(-n * 3_000)), text: text, duration: 2)
+        }
+        JSONFile.save(entries, to: url)
+        let store = HistoryStore(fileURL: url, defaults: makeDefaults(self))
+        let hosted = host(HistoryView(store: store), size: NSSize(width: 760, height: 520))
+        hosted.click(try XCTUnwrap(hosted.element(id: "history.page.next")))
+        XCTAssertEqual(hosted.element(id: "history.page.label").flatMap { $0.label ?? $0.value }, "51–58 of 58")
+        assertSnapshot(of: hosted.hostingView, named: "history-page-2")
+    }
+
     func testExcludedApps() {
         let settings = makeSettings(self)
         settings.exclude(ExcludedApp(bundleID: "com.nvidia.gfnpc.mall", name: "GeForce NOW"))

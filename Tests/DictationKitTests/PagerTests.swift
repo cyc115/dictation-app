@@ -61,5 +61,7 @@ final class PagerTests: XCTestCase {
         XCTAssertEqual(words.searched(" FLIGHT ") { [$0] }, ["Book the flight", "Flight home"])
         XCTAssertEqual(words.searched("zebra") { [$0] }, [])
         XCTAssertEqual(words.searched("dent") { [$0.uppercased(), "x"] }, ["Call the dentist"], "any field")
+        XCTAssertEqual(words.searched(" FLIGHT ") { $0 }, ["Book the flight", "Flight home"], "one field")
+        XCTAssertEqual(words.searched(" ") { $0 }, words)
     }
 }

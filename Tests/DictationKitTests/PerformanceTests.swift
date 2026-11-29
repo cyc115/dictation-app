@@ -218,6 +218,27 @@ final class PerformanceTests: XCTestCase {
         }
     }
 
+    /// Every keystroke in History's search filters the whole list, then pages and groups the first
+    /// 50 (HistoryView's own `filtered`, `Pager.slice`, `grouped`). 10,000 dictations: a search that
+    /// matches none (every entry scanned to its end), one that matches all, and none typed.
+    /// ~17 ms for the first two (about a 60 Hz frame; the filter is as before paging), 0.4 ms for none.
+    func testSearchingAndPagingTenThousandHistoryEntries() {
+        let sentence = "This is a fairly typical dictation of about twenty words, the kind people send in chat all day."
+        let entries = (0..<10_000).map {
+            HistoryEntry(date: fixedDate(2026, 11, 1, 9, 0).addingTimeInterval(Double(-$0 * 600)), text: "\(sentence) \($0)", duration: 6)
+        }
+        for (search, matches) in [("zebra crossing", 0), ("typical", 10_000), ("", 10_000)] {
+            var page: [(title: String, items: [HistoryEntry])] = []
+            var found: [HistoryEntry] = []
+            assertFaster(than: 0.15, iterations: 5, "History search “\(search)”: filter 10k, page and group the first 50") {
+                found = HistoryView.filtered(entries, search)
+                page = HistoryView.grouped(Pager().slice(found), by: \.date, testDates)
+            }
+            XCTAssertEqual(found.count, matches)
+            XCTAssertEqual(page.map(\.items.count).reduce(0, +), min(matches, Pager.pageSize))
+        }
+    }
+
     /// Read 2–4 times per dictation start and on every Settings redraw.
     func testReadingTheAPIKey() {
         let store = FileSecretStore(file: makeTempURL(self, "secrets.json"))

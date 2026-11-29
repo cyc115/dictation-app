@@ -22,21 +22,29 @@ struct HistoryView: View {
     /// The Commands list, once there are any; until then the page is just dictations.
     private var showingCommands: Bool { shown == .commands && !store.commands.isEmpty }
 
+    /// Each list's page (`Pager`); back to the first when the search changes.
+    @State private var dictationPager = Pager()
+    @State private var commandPager = Pager()
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             header
-            if showingCommands { commands } else { dictations }
+            if showingCommands { commands(Self.filtered(store.commands, search)) } else { dictations(Self.filtered(store.entries, search)) }
         }
         .padding(24)
+        .onChange(of: search) {
+            dictationPager.page = 0
+            commandPager.page = 0
+        }
     }
 
-    @ViewBuilder private var dictations: some View {
-        if filtered.isEmpty {
+    @ViewBuilder private func dictations(_ found: [HistoryEntry]) -> some View {
+        if found.isEmpty {
             empty(!store.entries.isEmpty ? "No matches."
                   : store.retention == .off ? "History is off. Turn it on in Settings › Keep history."
                   : "No dictations yet. Hold your hotkey and start talking.")
         } else {
-            groupedList(filtered, by: \.date) { entry in
+            groupedList(found, pager: $dictationPager, by: \.date) { entry in
                 HistoryRow(entry: entry, onDelete: { store.delete(entry) }, onCorrect: {
                     // A captured edit waiting for you opens as it is, for Accept or Dismiss.
                     if entry.correction == nil && !entry.isWaiting {
@@ -49,22 +57,23 @@ struct HistoryView: View {
         }
     }
 
-    @ViewBuilder private var commands: some View {
-        if filteredCommands.isEmpty {
+    @ViewBuilder private func commands(_ found: [CommandRun]) -> some View {
+        if found.isEmpty {
             empty("No matches.")
         } else {
-            groupedList(filteredCommands, by: \.date) { run in
+            groupedList(found, pager: $commandPager, by: \.date) { run in
                 CommandRow(run: run, onDelete: { store.deleteCommand(run) },
                            onRunAgain: commandMode.map { mode in { Task { @MainActor in _ = await mode.again(run) } } })
             }
         }
     }
 
-    /// The items under a heading per day ("Today", "Yesterday", then the date), newest first.
-    private func groupedList<Item: Identifiable, Row: View>(_ items: [Item], by date: (Item) -> Date,
-                                                            @ViewBuilder row: @escaping (Item) -> Row) -> some View {
+    /// The page of `items` `pager` is on, under a heading per day ("Today", "Yesterday", then the date),
+    /// newest first, with the page bar under it. Grouped after paging, so a day can run onto the next page.
+    @ViewBuilder private func groupedList<Item: Identifiable, Row: View>(_ items: [Item], pager: Binding<Pager>, by date: (Item) -> Date,
+                                                                         @ViewBuilder row: @escaping (Item) -> Row) -> some View {
         List {
-            ForEach(Self.grouped(items, by: date, dates), id: \.title) { group in
+            ForEach(Self.grouped(pager.wrappedValue.slice(items), by: date, dates), id: \.title) { group in
                 Section(group.title) {
                     ForEach(group.items, content: row)
                 }
@@ -72,6 +81,8 @@ struct HistoryView: View {
         }
         .listStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
+        .id(pager.wrappedValue.current(items.count))  // a new page starts at its top
+        PageBar(pager: pager, total: items.count, id: "history")
     }
 
     private func empty(_ text: String) -> some View {
@@ -116,20 +127,18 @@ struct HistoryView: View {
         }
     }
 
-    private var query: String { search.trimmingCharacters(in: .whitespaces) }
-
-    private var filtered: [HistoryEntry] {
-        query.isEmpty ? store.entries : store.entries.filter { $0.text.localizedCaseInsensitiveContains(query) }
+    /// The dictations with `search` in them; all while nothing is typed.
+    static func filtered(_ entries: [HistoryEntry], _ search: String) -> [HistoryEntry] {
+        entries.searched(search) { $0.text }
     }
 
-    private var filteredCommands: [CommandRun] {
-        query.isEmpty ? store.commands : store.commands.filter {
-            $0.said.localizedCaseInsensitiveContains(query) || $0.label.localizedCaseInsensitiveContains(query)
-        }
+    /// The command runs whose words or label have `search` in them.
+    static func filtered(_ runs: [CommandRun], _ search: String) -> [CommandRun] {
+        runs.searched(search) { [$0.said, $0.label] }
     }
 
     /// Newest first, by day: "Today", "Yesterday", then dates.
-    static func grouped<Item>(_ items: [Item], by date: (Item) -> Date, _ dates: DateContext) -> [(title: String, items: [Item])] {
+    static func grouped<Item>(_ items: some Sequence<Item>, by date: (Item) -> Date, _ dates: DateContext) -> [(title: String, items: [Item])] {
         let calendar = dates.calendar
         var result: [(title: String, items: [Item])] = []
         for item in items {

@@ -35,4 +35,12 @@ extension Array {
         guard !query.isEmpty else { return self }
         return filter { fields($0).contains { $0.localizedCaseInsensitiveContains(query) } }
     }
+
+    /// The same for one field, without an array per item: History's 10,000 dictations searched on
+    /// every keystroke.
+    func searched(_ search: String, _ field: (Element) -> String) -> [Element] {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return self }
+        return filter { field($0).localizedCaseInsensitiveContains(query) }
+    }
 }

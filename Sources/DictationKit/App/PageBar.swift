@@ -13,24 +13,26 @@ struct PageBar: View {
             let current = pager.current(total)
             let rows = pager.range(total)
             HStack(spacing: 12) {
-                Button { pager.page = current - 1 } label: { Image(systemName: "chevron.left") }
-                    .disabled(current == 0)
-                    .help("Previous page")
-                    .accessibilityLabel("Previous page")
-                    .accessibilityIdentifier(id + ".page.prev")
+                arrow("chevron.left", "Previous page", id: "prev", to: current - 1, enabled: current > 0)
                 Text("\(rows.lowerBound + 1, format: .number)–\(rows.upperBound, format: .number) of \(total, format: .number)")
                     .monospacedDigit()
+                    .foregroundStyle(.secondary)
                     .accessibilityIdentifier(id + ".page.label")
-                Button { pager.page = current + 1 } label: { Image(systemName: "chevron.right") }
-                    .disabled(current == pager.pageCount(total) - 1)
-                    .help("Next page")
-                    .accessibilityLabel("Next page")
-                    .accessibilityIdentifier(id + ".page.next")
+                arrow("chevron.right", "Next page", id: "next", to: current + 1, enabled: current < pager.pageCount(total) - 1)
             }
-            .buttonStyle(.borderless)
             .font(.callout)
-            .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    private func arrow(_ symbol: String, _ help: String, id suffix: String, to page: Int, enabled: Bool) -> some View {
+        Button { pager.page = page } label: { Image(systemName: symbol) }
+            .buttonStyle(.borderless)
+            // Its own grey, fainter when off: one on the whole bar would hide which arrow is off.
+            .foregroundStyle(enabled ? .secondary : .quaternary)
+            .disabled(!enabled)
+            .help(help)
+            .accessibilityLabel(help)
+            .accessibilityIdentifier(id + ".page." + suffix)
     }
 }
