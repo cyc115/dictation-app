@@ -80,6 +80,35 @@ final class PerformanceTests: XCTestCase {
         }
     }
 
+    /// Read Aloud's level tap runs on every 1024-frame buffer the reader plays.
+    func testReaderLevelTap() {
+        let buffer = makeBuffer(amplitude: 0.2)
+        assertFaster(than: 0.000_5, iterations: 1000, "reader level per 1024-frame buffer") {
+            _ = ReaderLevel.level(buffer)
+        }
+    }
+
+    /// The reader pill's frame, 60 times a second while it reads: the look for now, applied, and what
+    /// changes every frame (the bars) drawn. The whole pill drawn is a budget of its own (opening out, a new state).
+    func testReaderPillFrame() {
+        var state = ReaderState(count: 5, at: 0)
+        state.audioStarted(at: 0)
+        let pill = ReaderPillView(onClose: {}, onBack: {}, onToggle: {}, onNext: {})
+        pill.frame = NSRect(x: 0, y: 0, width: ReaderLook.width, height: PillLayout.height)
+        pill.apply(state.look(at: 1, level: 0.5, progress: 0.4, reduceMotion: false))
+        let bars = pill.bars.bitmapImageRepForCachingDisplay(in: pill.bars.bounds)!
+        var time: TimeInterval = 1
+        assertFaster(than: 0.001, iterations: 500, "reader pill look + bars per frame") {
+            time += 1.0 / 60
+            pill.apply(state.look(at: time, level: Float(time.truncatingRemainder(dividingBy: 1)), progress: 0.4, reduceMotion: false))
+            pill.bars.cacheDisplay(in: pill.bars.bounds, to: bars)
+        }
+        let whole = pill.bitmapImageRepForCachingDisplay(in: pill.bounds)!
+        assertFaster(than: 0.004, iterations: 100, "reader pill drawn whole") {
+            pill.cacheDisplay(in: pill.bounds, to: whole)
+        }
+    }
+
     /// From hotkey press to the pill on screen.
     func testOverlayShowLatency() {
         let overlay = makeOverlay()
