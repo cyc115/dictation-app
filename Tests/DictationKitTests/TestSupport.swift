@@ -143,17 +143,22 @@ func makeHistory(_ test: XCTestCase) -> HistoryStore {
 }
 
 /// The app's shared objects with nothing of yours in them: `settings` (else `makeSettings`), a
-/// throwaway History, Insights and recordings folder, and an empty commands folder.
-func makeServices(_ test: XCTestCase, settings: AppSettings? = nil, history: HistoryStore? = nil,
+/// throwaway History, Insights and recordings folder, an empty commands folder, and Read Aloud with
+/// nothing real in it (no clipboard, voice, model or speakers; `makeReadAloud` for its own tests).
+func makeServices(_ test: XCTestCase, settings: AppSettings? = nil, history: HistoryStore? = nil, readAloud: ReadAloud? = nil,
                   suggestionCloud: @escaping CorrectionSuggester.Cloud = CorrectionSuggester.cloud) -> AppServices {
     let history = history ?? makeHistory(test)
     let commands = CommandMode(folder: makeTempURL(test, "Commands"), history: history)
     fakeSystem(commands)
     commands.apps = { [:] }  // not this Mac's
-    return AppServices(settings: settings ?? makeSettings(test), history: history, insights: Insights(defaults: makeDefaults(test)),
+    let settings = settings ?? makeSettings(test)
+    let readAloud = readAloud ?? ReadAloud(store: ReadingStore(directory: makeTempURL(test, "Readings")), parts: ReadAloud.Parts(
+        selection: { .empty }, apiKey: { [weak settings] in settings?.openRouterKey }, frontApp: { nil },
+        voice: { _, _ in FakeVoice() }, cleaner: { _ in FakeCleaner() }, output: FakeOutput()), log: CloudLog { _, _ in })
+    return AppServices(settings: settings, history: history, insights: Insights(defaults: makeDefaults(test)),
                        archive: RecordingArchive(directory: makeTempURL(test, "Recordings")), commands: commands,
                        vocabulary: makeVocabulary(test), editStats: EditWatchStats(fileURL: makeTempURL(test, "edit-watch.json")),
-                       updates: Updates(backend: FakeUpdater()), general: [],  // as in the installed app
+                       readAloud: readAloud, updates: Updates(backend: FakeUpdater()), general: [],  // as in the installed app
                        suggestionCloud: suggestionCloud)
 }
 

@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the app's features share: your settings, History, Insights, kept recordings, learned
-/// prompts, vocabulary, the edit watcher and commands, one of each. `live()` makes the real ones once, at launch; everything else
+/// prompts, vocabulary, the edit watcher, commands and Read Aloud, one of each. `live()` makes the real ones once, at launch; everything else
 /// is handed what it needs from here, so nothing reaches for a global. Tests make their own with
 /// temporary files and defaults (`makeServices` in TestSupport), so they can't touch yours.
 final class AppServices {
@@ -23,9 +23,11 @@ final class AppServices {
     let intake: VocabularyIntake
     /// *Learn from my edits*: captures how you edit a dictation after it's pasted.
     let editWatcher: EditWatcher
+    /// "read this" and "replay last reading", and the readings they keep (`readAloud.store`).
+    let readAloud: ReadAloud
 
     init(settings: AppSettings, history: HistoryStore, insights: Insights, archive: RecordingArchive,
-         commands: CommandMode, vocabulary: VocabularyStore, editStats: EditWatchStats,
+         commands: CommandMode, vocabulary: VocabularyStore, editStats: EditWatchStats, readAloud: ReadAloud,
          updates: Updates = Updates(backend: nil), general: [GeneralCase] = GeneralCase.app ?? [],
          judge: @escaping (AppSettings) -> FixJudgeBackend? = { _ in nil },
          suggestionCloud: @escaping CorrectionSuggester.Cloud = CorrectionSuggester.cloud) {
@@ -37,6 +39,8 @@ final class AppServices {
         self.archive = archive
         self.commands = commands
         commands.isOn = { [weak settings] in settings?.isOn($0) ?? $0.defaultOn }
+        self.readAloud = readAloud
+        commands.system.merge(SystemCommands.readAloud(readAloud)) { _, new in new }
         intake = VocabularyIntake(history: history, vocabulary: vocabulary, settings: settings)
         intake.judgeBackend = { [weak settings] in settings.flatMap(judge) }
         editWatcher = EditWatcher(settings: settings, history: history, stats: editStats)
@@ -57,9 +61,10 @@ final class AppServices {
 
     /// Yours: the files in `AppPaths`, the standard UserDefaults, secrets.json.
     static func live() -> AppServices {
-        let history = HistoryStore()
-        return AppServices(settings: AppSettings(learned: LearnedPromptStore()), history: history, insights: Insights(),
+        let history = HistoryStore(), settings = AppSettings(learned: LearnedPromptStore())
+        let readAloud = ReadAloud.live(store: ReadingStore(), settings: settings)
+        return AppServices(settings: settings, history: history, insights: Insights(),
                            archive: RecordingArchive(), commands: CommandMode(history: history), vocabulary: VocabularyStore(),
-                           editStats: EditWatchStats(), updates: .live(), judge: { FixJudge.backend(settings: $0) })
+                           editStats: EditWatchStats(), readAloud: readAloud, updates: .live(), judge: { FixJudge.backend(settings: $0) })
     }
 }

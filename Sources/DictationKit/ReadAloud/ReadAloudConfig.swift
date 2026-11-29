@@ -1,0 +1,55 @@
+import AppKit
+
+/// Read Aloud's constants, in one place: no Settings section in v1 (docs/superpowers/specs/2026-11-29-read-aloud-design.md).
+enum ReadAloudConfig {
+    /// A voice: the OpenRouter model, its voice, and whether it sends audio while it's still
+    /// generating (Simba) or only once the whole chunk is done (Gemini).
+    struct Voice: Equatable {
+        let model: String
+        let voice: String
+        let streams: Bool
+        /// For the Read Aloud tab.
+        let language: String
+    }
+
+    /// Any Chinese character in the selection (`VoiceRouter`).
+    static let chinese = Voice(model: "google/gemini-3.8-flash-lite-tts", voice: "Kore", streams: false, language: "Chinese")
+    /// Everything else.
+    static let english = Voice(model: "speechify/simba-3.5", voice: "beatrice_32", streams: true, language: "English")
+    static let voices = [english, chinese]
+
+    static let speechEndpoint = URL(string: "https://openrouter.ai/api/v1/audio/speech")!
+    /// Cloud Flash's polish model, with its own instructions (`CleanForSpeech.txt`).
+    static let cleanupModel = SpeechRoute(stored: "deepseek/deepseek-v4.1-flash@Together,DeepInfra")
+    /// A cleanup that takes longer is given up: the raw chunk is read.
+    static let cleanupTimeout: TimeInterval = 4
+    /// A voice call that sends nothing for this long has failed.
+    static let voiceTimeout: TimeInterval = 30
+
+    /// Chunk sizes in characters (`ReadingChunker`): English, then Chinese (CJK characters).
+    static let englishChunk = 250...650
+    static let chineseChunk = 80...180
+    /// The first chunk is small, so the first request comes back fast (Gemini sends nothing until it's done).
+    static let firstEnglishChunk = 250
+    static let firstChineseChunk = 80
+    static let firstChunkSentences = 2
+    /// A longer selection is cut here (at a paragraph or sentence end).
+    static let maxCharacters = 20_000
+
+    /// Fewer seconds of audio than chars ÷ this looks like a skipped passage: the chunk is asked again once.
+    static let englishCharsPerSecond: Double = 25
+    static let chineseCharsPerSecond: Double = 7
+
+    /// Saved readings are deleted after this long.
+    static let keepFor: TimeInterval = 7 * 24 * 3600
+
+    /// ⏮ more than this far into a chunk restarts it; otherwise it goes to the previous one.
+    static let restartAfter: TimeInterval = 2
+
+    /// Reader violet, #B794FF: the bars, the edge while playing, the progress line.
+    static let violet = (red: CGFloat(183), green: CGFloat(148), blue: CGFloat(255))
+
+    /// The reader pill's bottom edge above the screen's visible bottom: the dictation pill's spot
+    /// (`OverlayWindow.bottomMargin`, 28, private there) plus its height plus a 10 pt gap, so the two never overlap.
+    static let pillBottom: CGFloat = 28 + PillLayout.height + 10
+}

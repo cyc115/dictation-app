@@ -107,6 +107,19 @@ final class DictationControllerTests: XCTestCase {
         return controller
     }
 
+    /// Read Aloud pauses on this (`AppDelegate`); the controller knows nothing about reading.
+    func testStartingADictationCallsTheStartHook() {
+        let controller = makeController()
+        var started = 0
+        controller.onDictationStart = { started += 1 }
+        controller.start(.command)
+        XCTAssertEqual(started, 1)
+        controller.cancel()
+        controller.start()
+        XCTAssertEqual(started, 2)
+        controller.cancel()
+    }
+
     func testStopPastesWhatWasHeardAndSavesIt() {
         let controller = makeController()
         controller.start()
@@ -311,7 +324,7 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertTrue(controller.overlay.isCommand)
         controller.enter()
         waitUntil { !controller.isBusy }
-        XCTAssertEqual(decided.events, ["prepare", "decide: 声音小一点 among " + Command.builtIn.map(\.name).joined(separator: ",")],
+        XCTAssertEqual(decided.events, ["prepare", "decide: 声音小一点 among " + Command.builtIn.filter(\.defaultOn).map(\.name).joined(separator: ",")],
                        "readied as recording starts")
         XCTAssertEqual(ran, ["volume -10"])
         XCTAssertEqual(pasted, [], "a command isn't typed")

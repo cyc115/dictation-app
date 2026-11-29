@@ -175,7 +175,7 @@ final class SnapshotTests: XCTestCase {
         ] { services.history.addCommand(run) }
         let view = CommandsView(mode: services.commands, settings: services.settings, history: services.history,
                                 trash: { try FileManager.default.removeItem(at: $0) })
-        let hosted = host(view, size: NSSize(width: 760, height: 1180))
+        let hosted = host(view, size: NSSize(width: 760, height: 1320))  // read-aloud and replay-reading ship off
         assertSnapshot(of: hosted.hostingView, named: "commands-tab")
     }
 

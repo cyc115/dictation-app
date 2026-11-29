@@ -71,12 +71,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             self?.services.intake.scheduleAfterIdle()
         }
         dictation.onMissingKey = { [weak self] _ in self?.mainWindow.show(.settings) }
+        // Read Aloud: a dictation pauses a reading; a reading playing holds off a relaunch, which may
+        // go ahead once it pauses, ends or closes.
+        dictation.onDictationStart = { [weak self] in self?.services.readAloud.dictationStarted() }
+        services.readAloud.onIdle = { [weak self] in self?.relaunch.relaunchIfIdle(); self?.services.updates.relaunchIfIdle() }
         settings.onChange = { [weak self] in self?.settingsChanged() }
         settingsCommands = SettingsCommand.observe(settings)
         exclusion.onChange = { [weak self] in self?.updateStatusIcon(); self?.updateMenu() }
         exclusion.start()
         preloadLocalModel()
-        services.updates.relaunch.isBusy = { [weak self] in self?.dictation.isBusy ?? false }
+        services.updates.relaunch.isBusy = { [weak self] in (self?.dictation.isBusy ?? false) || (self?.services.readAloud.isBusy ?? false) }
         services.intake.isBusy = { [weak self] in self?.dictation.isBusy ?? false }
         dictation.editWatcher = services.editWatcher
         services.editWatcher.onCapture = { [weak self] in self?.services.intake.scheduleAfterIdle() }
@@ -235,7 +239,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// Relaunch into a build installed while this one runs (it would lose the mic otherwise).
     private func watchForNewBuild() {
         guard Bundle.main.bundleURL.pathExtension == "app", let executable = Bundle.main.executableURL else { return }
-        relaunch.isBusy = { [weak self] in self?.dictation.isBusy ?? false }
+        relaunch.isBusy = { [weak self] in (self?.dictation.isBusy ?? false) || (self?.services.readAloud.isBusy ?? false) }
         bundleWatcher = BundleWatcher(executable: executable) { [weak self] in self?.relaunch.updateInstalled() }
         bundleWatcher?.start()
     }

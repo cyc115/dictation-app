@@ -65,13 +65,21 @@ struct Command: Hashable {
     /// Sends what was said to Muse in a new side chat (`AskMuse`).
     static let askMuse = Command(name: "ask-muse", summary: "Ask Muse, the AI assistant app, to do something: the user says “ask Muse to …”, “tell Muse …”, “让 Muse …” and what it should do",
                                  choices: [], script: nil)
-    static let builtIn = [pressReturn, again, create, fix, openApp, brightness, volume, lockScreen, media, openWebsite, switchApp, askMuse]
+    /// Reads the front app's selected text aloud (`ReadAloud`). Ships off.
+    static let readAloud = Command(name: "read-aloud", summary: "Read the selected text aloud: the user says “read this”, “read it to me”, “朗读”, “读一下”",
+                                   choices: [], script: nil, defaultOn: false)
+    /// Plays the last reading again from its saved audio. Ships off.
+    static let replayReading = Command(name: "replay-reading", summary: "Replay the last text read aloud, from its saved audio: “replay last reading”, “重播” (not the last command)",
+                                       choices: [], script: nil, defaultOn: false)
+    static let builtIn = [pressReturn, again, create, fix, openApp, brightness, volume, lockScreen, media, openWebsite, switchApp, askMuse,
+                          readAloud, replayReading]
     /// Words the built-ins are asked with, for the speech model (`CommandMode.speechContext`): the
     /// ones it got wrong ("Presenter", "Increase fitness", "focus on news") come first.
     static let builtInWords = ["press Enter", "send", "brightness", "increase brightness", "reduce brightness", "lower brightness",
                                "Muse", "ask Muse", "open", "switch to", "volume", "mute", "play music", "pause", "next track",
                                "lock the screen", "go to", "create a command", "fix", "repeat",
-                               "回车", "发送", "亮度", "音量", "声音", "打开", "切换到"]
+                               "回车", "发送", "亮度", "音量", "声音", "打开", "切换到",
+                               "read this", "read it to me", "read aloud", "replay last reading", "朗读", "读一下", "重播"]
     /// Which built-in each of `builtInWords` asks for, so one turned off takes its words out of the
     /// speech model's context too (`builtInWords(isOn:)`).
     static let wordsOf: [String: [String]] = [
@@ -80,6 +88,7 @@ struct Command: Hashable {
         brightness.name: ["brightness", "increase brightness", "reduce brightness", "lower brightness", "亮度"],
         volume.name: ["volume", "mute", "音量", "声音"], lockScreen.name: ["lock the screen"], media.name: ["play music", "pause", "next track"],
         openWebsite.name: ["go to"], switchApp.name: ["switch to", "切换到"], askMuse.name: ["Muse", "ask Muse"],
+        readAloud.name: ["read this", "read it to me", "read aloud", "朗读", "读一下"], replayReading.name: ["replay last reading", "重播"],
     ]
 
     /// `builtInWords` without the words of the built-ins that are off.

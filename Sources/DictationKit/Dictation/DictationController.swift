@@ -41,6 +41,8 @@ final class DictationController {
     var onDictatingChanged: () -> Void = {}
     /// A dictation is completely done: text delivered, failed or cancelled (relaunch waits for this).
     var onIdle: () -> Void = {}
+    /// A dictation (or command) started recording: a reading aloud pauses (`AppDelegate` sets it).
+    var onDictationStart: () -> Void = {}
     /// Seconds before a dictation stops on its own: (hold, toggle).
     var autoStopAfter: (hold: TimeInterval, toggle: TimeInterval) = (90, 300)
     /// Wait between pasting the text and pressing Return, so the app has taken the paste first.
@@ -194,6 +196,7 @@ final class DictationController {
         engine.note = note
         current = Dictation(kind: kind, engine: engine, setup: setup, polisher: polisher, vocabulary: terms, note: note, started: Date())
         setDictating(true)
+        onDictationStart()
         let mics = pickMics(settings.microphoneUID, settings.intelligentMicSelection)
         let mic = mics?.chosen
         // A Bluetooth mic takes about a second to send audio: the pill shows the wait, and the start

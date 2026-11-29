@@ -1,0 +1,212 @@
+import AppKit
+import XCTest
+@testable import DictationKit
+
+/// `ReadAloud` itself, with every part faked (`makeReadAloud`): the command, the pipeline, the pill,
+/// replays, the dictation hook and relaunch's busy check. No clipboard, network, model or sound.
+@MainActor
+final class ReadAloudControllerTests: XCTestCase {
+    private let threeChunks = (1...3).map { n in
+        Array(repeating: "Paragraph \(n) has a sentence of about forty characters.", count: 8).joined(separator: " ")
+    }.joined(separator: "\n\n")
+
+    /// Every chunk generated (or the reading stopped early). Awaited, not spun: generation runs on
+    /// the main actor, which a spinning run loop inside this test would keep it off.
+    private func waitForGeneration(_ fakes: ReadAloudFakes, file: StaticString = #filePath, line: UInt = #line) async {
+        let end = Date().addingTimeInterval(5)
+        func done() -> Bool {
+            guard let reading = fakes.store.last else { return false }
+            return reading.ready == reading.chunks.count || reading.stoppedEarly
+        }
+        while !done(), Date() < end { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(done(), "generation timed out", file: file, line: line)
+    }
+
+    func testReadThisReadsTheSelectionAndSavesIt() async throws {
+        let lines = CloudLogTests.Lines()
+        let fakes = makeReadAloud(self, selection: .text(threeChunks), log: lines.log)
+        fakes.cleaner.transform = { "Cleaned: " + $0 }
+        var idle = 0
+        fakes.readAloud.onIdle = { idle += 1 }
+        let result = await fakes.readAloud.readSelection()
+        XCTAssertEqual(result, CommandResult(ok: true, message: "Reading"))
+        XCTAssertTrue(fakes.readAloud.isBusy)
+        XCTAssertTrue(fakes.readAloud.pill.isVisible)
+        await waitForGeneration(fakes)
+        let reading = try XCTUnwrap(fakes.store.last)
+        XCTAssertEqual(reading.app, "Notes")
+        XCTAssertEqual(reading.selection, threeChunks)
+        XCTAssertEqual(reading.model, ReadAloudConfig.english.model)
+        XCTAssertEqual(reading.cleaned, reading.chunks.map { "Cleaned: " + $0 })
+        XCTAssertEqual(fakes.voice.spoken, reading.cleaned, "the voice reads the cleaned text")
+        XCTAssertEqual(reading.generationIDs, Array(repeating: "gen-test", count: reading.chunks.count))
+        for chunk in reading.chunks.indices {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: fakes.store.audioURL(reading.id, chunk: chunk).path))
+            XCTAssertGreaterThan(reading.durations[chunk], ReadAloud.minimumSeconds(reading.cleaned[chunk]))
+        }
+        XCTAssertEqual(fakes.readAloud.state?.phase, .playing)
+        fakes.output.finishAll()
+        XCTAssertEqual(fakes.readAloud.state?.phase, .done)
+        XCTAssertEqual(fakes.readAloud.pill.view.caption.stringValue, "Done · \(reading.chunks.count) of \(reading.chunks.count)")
+        XCTAssertTrue(fakes.readAloud.pill.isVisible, "no finish message: the pill stays")
+        XCTAssertFalse(fakes.readAloud.isBusy)
+        XCTAssertEqual(idle, 1, "a waiting relaunch may go ahead")
+        fakes.readAloud.close()
+        XCTAssertFalse(fakes.readAloud.pill.isVisible)
+        XCTAssertNil(fakes.readAloud.state)
+        XCTAssertFalse(lines.all.contains { $0.text.contains("Paragraph") }, "never the text")
+    }
+
+    func testWhatYouSeeWhenItCantRead() async {
+        let noKey = await makeReadAloud(self, key: nil, selection: .text("Hello there.")).readAloud.readSelection()
+        XCTAssertEqual(noKey, CommandResult(ok: false, message: "Add your OpenRouter key in Settings to read aloud"))
+        let nothing = await makeReadAloud(self, selection: .empty).readAloud.readSelection()
+        XCTAssertEqual(nothing, CommandResult(ok: false, message: "Select some text first"))
+        let noAX = await makeReadAloud(self, selection: .noAccessibility).readAloud.readSelection()
+        XCTAssertEqual(noAX, CommandResult(ok: false, message: "Needs Accessibility permission to read the selection"))
+    }
+
+    func testTheFirstVoiceCallFailingClosesThePillAndKeepsNothing() async {
+        let voice = FakeVoice { _, _ in .failure(VoiceError(message: "HTTP 502")) }
+        let fakes = makeReadAloud(self, selection: .text(threeChunks), voice: voice)
+        let result = await fakes.readAloud.readSelection()
+        XCTAssertEqual(result.ok, false)
+        XCTAssertEqual(result.message, "Couldn't reach the voice")
+        XCTAssertEqual(result.details, "speechify/simba-3.5 (beatrice_32): HTTP 502", "for errors.log")
+        XCTAssertEqual(voice.spoken.count, 1, "the first isn't asked again: you see why at once")
+        XCTAssertFalse(fakes.readAloud.pill.isVisible)
+        XCTAssertNil(fakes.readAloud.state)
+        XCTAssertEqual(fakes.store.readings, [])
+    }
+
+    func testALaterChunkIsAskedAgainOnceThenTheReadingStopsEarly() async throws {
+        let voice = FakeVoice { call, text in
+            call == 0 ? .success(FakeVoice.audio(seconds: Double(text.count) / 12)) : .failure(VoiceError(message: "timed out"))
+        }
+        let fakes = makeReadAloud(self, selection: .text(threeChunks), voice: voice)
+        _ = await fakes.readAloud.readSelection()
+        await waitForGeneration(fakes)
+        let reading = try XCTUnwrap(fakes.store.last)
+        XCTAssertTrue(reading.stoppedEarly)
+        XCTAssertEqual(reading.ready, 1)
+        XCTAssertEqual(voice.spoken.count, 3, "chunk 2 asked twice")
+        fakes.output.finishAll()
+        XCTAssertEqual(fakes.readAloud.state?.phase, .done)
+        XCTAssertEqual(fakes.readAloud.pill.view.caption.stringValue, "Stopped early · 1 of \(reading.chunks.count)")
+    }
+
+    func testALaterChunkThatWorksTheSecondTimeCarriesOn() async throws {
+        let voice = FakeVoice { call, text in
+            call == 1 ? .failure(VoiceError(message: "HTTP 500")) : .success(FakeVoice.audio(seconds: Double(text.count) / 12))
+        }
+        let fakes = makeReadAloud(self, selection: .text(threeChunks), voice: voice)
+        _ = await fakes.readAloud.readSelection()
+        await waitForGeneration(fakes)
+        let reading = try XCTUnwrap(fakes.store.last)
+        XCTAssertFalse(reading.stoppedEarly)
+        XCTAssertEqual(reading.ready, reading.chunks.count)
+    }
+
+    func testImplausiblyShortWholeChunkAudioIsAskedForAgain() async throws {
+        let lines = CloudLogTests.Lines()
+        // Gemini: whole chunks. The first answer skips most of it.
+        let voice = FakeVoice(ReadAloudConfig.chinese) { call, text in
+            .success(FakeVoice.audio(seconds: call == 0 ? 0.4 : Double(text.count) / 4))
+        }
+        let fakes = makeReadAloud(self, selection: .text("今天的天气非常好，我们一起去公园散步吧。"), voice: voice, log: lines.log)
+        let result = await fakes.readAloud.readSelection()
+        XCTAssertTrue(result.ok)
+        await waitForGeneration(fakes)
+        XCTAssertEqual(voice.spoken.count, 2)
+        let reading = try XCTUnwrap(fakes.store.last)
+        XCTAssertEqual(reading.model, ReadAloudConfig.chinese.model)
+        XCTAssertGreaterThan(reading.durations[0], 4)
+        XCTAssertEqual(lines.at(.notice).count, 1)
+        XCTAssertTrue(lines.at(.notice)[0].hasSuffix("; asking again"), lines.at(.notice)[0])
+    }
+
+    func testControlsPauseSkipAndGoBack() async throws {
+        let fakes = makeReadAloud(self, selection: .text(threeChunks))
+        var idle = 0
+        fakes.readAloud.onIdle = { idle += 1 }
+        _ = await fakes.readAloud.readSelection()
+        await waitForGeneration(fakes)
+        let readAloud = fakes.readAloud
+        readAloud.toggle()
+        XCTAssertEqual(readAloud.state?.phase, .paused)
+        XCTAssertFalse(readAloud.isBusy, "paused: a new build may relaunch")
+        XCTAssertEqual(idle, 1)
+        readAloud.toggle()
+        XCTAssertEqual(readAloud.state?.phase, .playing)
+        XCTAssertTrue(readAloud.isBusy)
+        readAloud.next()
+        XCTAssertEqual(readAloud.state?.chunk, 1)
+        readAloud.back()
+        XCTAssertEqual(readAloud.state?.chunk, 0, "under 2 s in: the one before")
+        let last = try XCTUnwrap(readAloud.state?.count) - 1
+        while (readAloud.state?.chunk ?? last) < last { readAloud.next() }
+        XCTAssertEqual(readAloud.state?.phase, .playing)
+        readAloud.next()
+        XCTAssertEqual(readAloud.state?.phase, .done, "⏭ on the last: the end")
+        readAloud.back()
+        XCTAssertEqual(readAloud.state?.phase, .playing, "⏮ at the end: the last again")
+        XCTAssertEqual(readAloud.state?.chunk, last)
+    }
+
+    func testADictationPausesAnOpenReading() async throws {
+        let fakes = makeReadAloud(self, selection: .text(threeChunks))
+        _ = await fakes.readAloud.readSelection()
+        XCTAssertTrue(fakes.readAloud.isBusy)
+        fakes.readAloud.dictationStarted()
+        XCTAssertEqual(fakes.readAloud.state?.phase, .paused)
+        XCTAssertTrue(fakes.readAloud.pill.isVisible, "the pill stays, paused")
+        XCTAssertFalse(fakes.readAloud.isBusy)
+        fakes.readAloud.dictationStarted()
+        XCTAssertEqual(fakes.readAloud.state?.phase, .paused, "nothing when nothing's playing")
+    }
+
+    func testReplayPlaysTheSavedAudioWithoutTheVoice() async throws {
+        let fakes = makeReadAloud(self, selection: .text(threeChunks))
+        XCTAssertEqual(fakes.readAloud.replay(), CommandResult(ok: false, message: "No reading saved in the last 7 days"))
+        _ = await fakes.readAloud.readSelection()
+        await waitForGeneration(fakes)
+        fakes.readAloud.close()
+        let asked = fakes.voice.spoken.count
+        let result = fakes.readAloud.replay()
+        XCTAssertEqual(result, CommandResult(ok: true, message: "Replaying"))
+        XCTAssertEqual(fakes.voice.spoken.count, asked, "never the API")
+        XCTAssertEqual(fakes.readAloud.state?.phase, .playing)
+        XCTAssertGreaterThan(fakes.output.scheduled.count, 0)
+        XCTAssertTrue(fakes.readAloud.pill.isVisible)
+        fakes.output.finishAll()
+        XCTAssertEqual(fakes.readAloud.state?.phase, .done)
+        fakes.readAloud.toggle()
+        XCTAssertEqual(fakes.readAloud.state?.phase, .playing, "⏯ at the end: again from the start")
+        XCTAssertEqual(fakes.readAloud.state?.chunk, 0)
+    }
+
+    func testANewReadingReplacesTheOpenOne() async throws {
+        let voice = FakeVoice()
+        voice.delay = 0.05
+        let fakes = makeReadAloud(self, selection: .text(threeChunks), voice: voice)
+        _ = await fakes.readAloud.readSelection()
+        let first = try XCTUnwrap(fakes.readAloud.reading?.id)
+        _ = await fakes.readAloud.start(selection: "Something else to read.", app: nil)
+        XCTAssertNotEqual(fakes.readAloud.reading?.id, first)
+        try await Task.sleep(for: .milliseconds(300))
+        let old = try XCTUnwrap(fakes.store.reading(first))
+        XCTAssertLessThan(old.ready, old.chunks.count, "its generation stopped; what was saved stays")
+    }
+
+    func testTheCommandsRunThroughCommandMode() async throws {
+        let fakes = makeReadAloud(self, selection: .text("Read me, please."))
+        let services = makeServices(self, readAloud: fakes.readAloud)
+        let read = try XCTUnwrap(services.commands.system[Command.readAloud.name])
+        let result = await read(nil, "read this")
+        XCTAssertEqual(result.message, "Reading")
+        await waitForGeneration(fakes)
+        let replay = try XCTUnwrap(services.commands.system[Command.replayReading.name])
+        let again = await replay(nil, "replay last reading")
+        XCTAssertEqual(again.message, "Replaying")
+    }
+}

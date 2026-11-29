@@ -18,7 +18,10 @@ final class SystemCommandsTests: XCTestCase {
 
     func testEveryBuiltInThatWorksTheMacHasAnAction() {
         let inApp: Set = [Command.pressReturn.name, Command.again.name, Command.create.name, Command.fix.name, Command.openApp.name]
-        XCTAssertEqual(Set(SystemCommands.live.keys), Set(Command.builtIn.map(\.name)).subtracting(inApp))
+        let readAloud: Set = [Command.readAloud.name, Command.replayReading.name]
+        XCTAssertEqual(Set(SystemCommands.live.keys), Set(Command.builtIn.map(\.name)).subtracting(inApp).subtracting(readAloud))
+        // Read Aloud's need the app's reader, so AppServices adds them.
+        XCTAssertEqual(Set(makeServices(self).commands.system.keys), Set(Command.builtIn.map(\.name)).subtracting(inApp))
     }
 
     @MainActor

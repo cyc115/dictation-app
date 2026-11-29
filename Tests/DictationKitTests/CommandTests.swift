@@ -83,7 +83,7 @@ final class CommandTests: XCTestCase {
         print("Tiled")
         """
 
-    private let builtIns = Command.builtIn.map(\.name).joined(separator: ",")
+    private let builtIns = Command.builtIn.filter(\.defaultOn).map(\.name).joined(separator: ",")
 
     private func folder(_ scripts: [String: String]) -> URL {
         let dir = makeTempURL(self, "commands")
@@ -113,9 +113,12 @@ final class CommandTests: XCTestCase {
                           "return.py": "\"\"\"Mine.\"\"\"", "notes.txt": "\"\"\"Not a script.\"\"\"", "broken.py": "no docstring"])
         let names = Command.builtIn.map(\.name)
         XCTAssertEqual(names, ["return", "repeat", "create", "fix", "open", "brightness", "volume", "lock-screen", "media-control",
-                               "open-website", "switch-app", "ask-muse"])
-        XCTAssertEqual(Command.all(in: dir, apps: [], running: []).map(\.name), names + ["battery", "window"], "one named like a built-in is skipped")
-        XCTAssertEqual(Command.all(in: dir.appendingPathComponent("missing"), apps: [], running: []).map(\.name), names)
+                               "open-website", "switch-app", "ask-muse", "read-aloud", "replay-reading"])
+        let on = Array(names.dropLast(2))  // read-aloud and replay-reading ship off
+        XCTAssertEqual(Command.builtIn.filter(\.defaultOn).map(\.name), on)
+        XCTAssertEqual(Command.all(in: dir, apps: [], running: []).map(\.name), on + ["battery", "window"], "one named like a built-in is skipped")
+        XCTAssertEqual(Command.all(in: dir.appendingPathComponent("missing"), apps: [], running: []).map(\.name), on)
+        XCTAssertEqual(Command.all(in: dir.appendingPathComponent("missing"), apps: [], running: [], isOn: { _ in true }).map(\.name), names)
     }
 
     func testSwitchAppsChoicesAreTheAppsOpenNow() {
@@ -539,7 +542,7 @@ final class CommandTests: XCTestCase {
         let dir = folder(["window.py": window, "battery.py": "\"\"\"Say the battery level.\"\"\""])
         let off = try Command.setEnabled(false, script: dir.appendingPathComponent("battery.py"), folder: dir)
         XCTAssertEqual(off, Command.disabledFolder(dir).appendingPathComponent("battery.py"))
-        let builtIns = Command.builtIn.map(\.name)
+        let builtIns = Command.builtIn.filter(\.defaultOn).map(\.name)
         XCTAssertEqual(Command.all(in: dir, apps: [], running: []).map(\.name), builtIns + ["window"])
         XCTAssertEqual(Command.disabled(in: dir).map(\.name), ["battery"])
         try Command.setEnabled(true, script: off, folder: dir)
@@ -552,7 +555,7 @@ final class CommandTests: XCTestCase {
         let off = try Command.setEnabled(false, script: dir.appendingPathComponent("battery.py"), folder: dir)
         try "\"\"\"New.\"\"\"".write(to: dir.appendingPathComponent("battery.py"), atomically: true, encoding: .utf8)
         try Command.setEnabled(true, script: off, folder: dir)
-        XCTAssertEqual(Command.all(in: dir, apps: [], running: []).map(\.name), Command.builtIn.map(\.name) + ["battery", "battery-2"])
+        XCTAssertEqual(Command.all(in: dir, apps: [], running: []).map(\.name), Command.builtIn.filter(\.defaultOn).map(\.name) + ["battery", "battery-2"])
         XCTAssertEqual(Command.freeURL(for: "create", in: dir).lastPathComponent, "create-2.py", "a built-in's name is taken")
     }
 
@@ -944,6 +947,30 @@ final class CommandTests: XCTestCase {
             let run = await mode.handle(said, apiKey: "", model: LocalDecider.name)
             print("[live] local: \(said) → \(run.label) in \(String(format: "%.2f", Date().timeIntervalSince(started))) s")
             XCTAssertEqual(run.label, expected, "local: \(said)")
+        }
+    }
+
+    /// Read Aloud's two commands (they ship off; on here) from the real Jev and, when it's open, the
+    /// real Decider for Mac, through `CommandMode.handle` with the commands faked; "repeat that" still
+    /// repeats. Opt-in: ./test.sh --live (~$0.0002).
+    @MainActor
+    func testLiveDecidersPickReadAloud() async throws {
+        let key = try liveOpenRouterKey()
+        let mode = CommandMode(folder: makeTempURL(self, "Commands"), history: makeHistory(self))
+        fakeSystem(mode)
+        mode.isOn = { _ in true }
+        mode.system[Command.readAloud.name] = { _, _ in CommandResult(ok: true, message: "Reading") }
+        mode.system[Command.replayReading.name] = { _, _ in CommandResult(ok: true, message: "Replaying") }
+        var models = ["jev"]
+        if await LocalDecider.status() == .ready { models.append(LocalDecider.name) }
+        for model in models {
+            for (said, expected) in [("read this", "read-aloud"), ("read it to me", "read-aloud"), ("朗读一下", "read-aloud"),
+                                     ("replay last reading", "replay-reading"), ("重播", "replay-reading"), ("repeat that", "repeat")] {
+                let started = Date()
+                let run = await mode.handle(said, apiKey: model == "jev" ? key : "", model: model)
+                print("[live] \(model): \(said) → \(run.label) in \(String(format: "%.2f", Date().timeIntervalSince(started))) s")
+                XCTAssertEqual(run.label, expected, "\(model): \(said)")
+            }
         }
     }
 

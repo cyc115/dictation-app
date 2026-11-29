@@ -57,5 +57,7 @@
      ["other", "any other website (named in what was said)"]
    ]},
   {"name": "switch-app", "summary": "Switch to another app that's already open, by name", "choices": []},
-  {"name": "ask-muse", "summary": "Ask Muse, the AI assistant app, to do something: the user says “ask Muse to …”, “tell Muse …”, “让 Muse …” and what it should do", "choices": []}
+  {"name": "ask-muse", "summary": "Ask Muse, the AI assistant app, to do something: the user says “ask Muse to …”, “tell Muse …”, “让 Muse …” and what it should do", "choices": []},
+  {"name": "read-aloud", "summary": "Read the selected text aloud: the user says “read this”, “read it to me”, “朗读”, “读一下”", "choices": []},
+  {"name": "replay-reading", "summary": "Replay the last text read aloud, from its saved audio: “replay last reading”, “重播” (not the last command)", "choices": []}
 ]
