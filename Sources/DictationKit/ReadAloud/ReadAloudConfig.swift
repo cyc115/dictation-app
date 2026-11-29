@@ -8,15 +8,50 @@ enum ReadAloudConfig {
         let model: String
         let voice: String
         let streams: Bool
-        /// For the Read Aloud tab.
+        /// For the Read Aloud tab's search.
         let language: String
+        /// For the Read Aloud tab: "Simba 3.5".
+        let name: String
+        /// What a chunk costs when OpenRouter never says.
+        let price: Price
+
+        /// "Simba 3.5 · beatrice": the model's name and the voice's (without its number).
+        var display: String { name + " · " + (voice.split(separator: "_").first.map(String.init) ?? voice) }
+
+        /// An estimate for a chunk of `chars` characters and `seconds` of audio.
+        func estimate(chars: Int, seconds: TimeInterval) -> Double {
+            switch price {
+            case .perCharacter(let dollars): Double(chars) * dollars
+            case .perAudioSecond(let dollars): seconds * dollars
+            }
+        }
     }
 
+    enum Price: Equatable {
+        case perCharacter(Double)
+        case perAudioSecond(Double)
+    }
+
+    /// Simba: $11.25 per million characters.
+    static let simbaPrice = Price.perCharacter(11.25 / 1_000_000)
+    /// Gemini: 25 audio tokens a second at $6 per million (read from OpenRouter's generation record, Nov 29).
+    static let geminiPrice = Price.perAudioSecond(25 * 6 / 1_000_000)
+
     /// Any Chinese character in the selection (`VoiceRouter`).
-    static let chinese = Voice(model: "google/gemini-3.8-flash-lite-tts", voice: "Kore", streams: false, language: "Chinese")
+    static let chinese = Voice(model: "google/gemini-3.8-flash-lite-tts", voice: "Kore", streams: false, language: "Chinese",
+                               name: "Gemini Flash-Lite", price: geminiPrice)
     /// Everything else.
-    static let english = Voice(model: "speechify/simba-3.5", voice: "beatrice_32", streams: true, language: "English")
+    static let english = Voice(model: "speechify/simba-3.5", voice: "beatrice_32", streams: true, language: "English",
+                               name: "Simba 3.5", price: simbaPrice)
     static let voices = [english, chinese]
+
+    /// The voice that read a saved reading, for the tab; the raw model id for one not in this list.
+    static func display(model: String, voice: String) -> String {
+        voices.first { $0.model == model && $0.voice == voice }?.display ?? voices.first { $0.model == model }?.name ?? model
+    }
+
+    /// When a voice chunk's cost is asked for, seconds after its audio arrived (OpenRouter's record lags).
+    static let costLookups: [TimeInterval] = [2, 5, 15]
 
     static let speechEndpoint = URL(string: "https://openrouter.ai/api/v1/audio/speech")!
     /// Cloud Flash's polish model, with its own instructions (`CleanForSpeech.txt`).

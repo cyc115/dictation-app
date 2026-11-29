@@ -30,6 +30,8 @@ final class ReadAloud {
         /// The saved speed (`AppSettings.readAloudSpeed`), and saving a new one.
         var speed: () -> Double = { 1 }
         var setSpeed: (Double) -> Void = { _ in }
+        /// (API key, generation id) → what that voice call cost, nil when OpenRouter never says (`GenerationCost`).
+        var voiceCost: (String, String) async -> Double? = { _, _ in nil }
     }
 
     nonisolated(unsafe) let store: ReadingStore
@@ -84,7 +86,8 @@ final class ReadAloud {
             voice: { OpenRouterVoice(voice: $0, apiKey: $1, log: log) },
             cleaner: { SpeechCleaner(apiKey: $0, log: log) },
             output: EngineOutput(),
-            speed: { [weak settings] in settings?.readAloudSpeed ?? 1 }, setSpeed: { [weak settings] in settings?.readAloudSpeed = $0 }),
+            speed: { [weak settings] in settings?.readAloudSpeed ?? 1 }, setSpeed: { [weak settings] in settings?.readAloudSpeed = $0 },
+            voiceCost: { await GenerationCost(apiKey: $0, log: log).cost(of: $1) }),
             log: log)
     }
 
@@ -222,7 +225,7 @@ final class ReadAloud {
         let voice = parts.voice(choice, apiKey), cleaner = parts.cleaner(apiKey)
         var reading = start
         for index in start.chunks.indices {
-            let text = await cleaner.clean(start.chunks[index])
+            let cleaned = await cleaner.clean(start.chunks[index]), text = cleaned.text
             guard !Task.isCancelled else { return }
             var spoken = await speak(text, chunk: index, reading: reading, voice: voice)
             if case .failed(_, let played) = spoken, index > 0, played == 0, !Task.isCancelled {
@@ -237,6 +240,7 @@ final class ReadAloud {
                 reading.cleaned.append(text)
                 reading.durations.append(played)
                 reading.generationIDs.append("")
+                reading.addCosts(cleanup: cleaned.cost, voice: reading.estimate(index), estimated: true)
                 player.finishChunk(index)
                 return stopEarly(after: index + 1, reading: &reading)
             case .failed(let error, _):
@@ -249,8 +253,13 @@ final class ReadAloud {
                 reading.cleaned.append(text)
                 reading.durations.append(seconds)
                 reading.generationIDs.append(generationID ?? "")
-                store.save(reading)
-                if self.reading?.id == reading.id { self.reading = reading }
+                if let generationID, !generationID.isEmpty {
+                    reading.addCosts(cleanup: cleaned.cost, voice: nil, estimated: false)
+                    lookUpCost(of: reading.id, chunk: index, generationID: generationID, apiKey: apiKey)
+                } else {
+                    reading.addCosts(cleanup: cleaned.cost, voice: reading.estimate(index), estimated: true)
+                }
+                save(&reading)
                 player.finishChunk(index)
                 keepInMemory(around: player.chunk)  // a chunk generated well ahead goes back to disk until it's near
             }
@@ -343,10 +352,30 @@ final class ReadAloud {
     /// The reading ends after its first `count` chunks, which stay saved ("Stopped early · 3 of 5").
     private func stopEarly(after count: Int, reading: inout Reading) {
         reading.stoppedEarly = true
-        store.save(reading)
-        if self.reading?.id == reading.id { self.reading = reading }
+        save(&reading)
         update { $0.voiceStopped() }
         player.end(after: count)
+    }
+
+    /// Saves the generation's copy of `reading`, with any cost a lookup saved meanwhile.
+    private func save(_ reading: inout Reading) {
+        reading.takeCosts(from: store.reading(reading.id))
+        store.save(reading)
+        if self.reading?.id == reading.id { self.reading = reading }
+    }
+
+    /// Asks OpenRouter what chunk `chunk`'s voice call cost, in the background (never on the playback
+    /// path; its record lags, so `GenerationCost` waits and retries), and saves it, or the estimate.
+    /// It carries on if the pill closes; a deleted reading isn't brought back.
+    private func lookUpCost(of id: UUID, chunk: Int, generationID: String, apiKey: String) {
+        let lookUp = parts.voiceCost
+        Task { [weak self] in
+            let cost = await lookUp(apiKey, generationID)
+            guard let self, var saved = self.store.reading(id) else { return }
+            saved.setVoiceCost(chunk, cost)
+            self.store.save(saved)
+            if self.reading?.id == id { self.reading?.takeCosts(from: saved) }
+        }
     }
 
     private func firstAudioArrived() {

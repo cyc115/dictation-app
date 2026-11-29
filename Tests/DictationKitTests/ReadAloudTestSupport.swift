@@ -61,9 +61,11 @@ final class FakeVoice: ReadAloudVoice {
 final class FakeCleaner: SpeechCleaning {
     private(set) var cleaned: [String] = []
     var transform: (String) -> String = { $0 }
-    func clean(_ chunk: String) async -> String {
+    /// What each cleanup "cost", as OpenRouter's usage would say.
+    var cost: Double? = 0.0001
+    func clean(_ chunk: String) async -> Cleaned {
         cleaned.append(chunk)
-        return transform(chunk)
+        return Cleaned(text: transform(chunk), cost: cost)
     }
 }
 
@@ -112,13 +114,14 @@ struct ReadAloudFakes {
 }
 
 func makeReadAloud(_ test: XCTestCase, key: String? = "test-key", selection: SelectionReader.Outcome = .empty,
-                   voice: FakeVoice = FakeVoice(), store: ReadingStore? = nil, log: CloudLog = CloudLog { _, _ in }) -> ReadAloudFakes {
+                   voice: FakeVoice = FakeVoice(), store: ReadingStore? = nil, log: CloudLog = CloudLog { _, _ in },
+                   voiceCost: @escaping (String, String) async -> Double? = { _, _ in 0.002 }) -> ReadAloudFakes {
     let cleaner = FakeCleaner(), output = FakeOutput()
     let store = store ?? ReadingStore(directory: makeTempURL(test, "Readings"))
     let speed = SpeedSetting()
     let parts = ReadAloud.Parts(selection: { selection }, apiKey: { key }, frontApp: { "Notes" },
                                 voice: { _, _ in voice }, cleaner: { _ in cleaner }, output: output,
-                                speed: { speed.value }, setSpeed: { speed.value = $0 })
+                                speed: { speed.value }, setSpeed: { speed.value = $0 }, voiceCost: voiceCost)
     let readAloud = ReadAloud(store: store, parts: parts, log: log)
     MainActor.assumeIsolated {
         readAloud.pill.makePanel = { OffscreenPanel(contentRect: $0, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false) }
@@ -131,6 +134,8 @@ func makeReadAloud(_ test: XCTestCase, key: String? = "test-key", selection: Sel
 /// Saved readings for the tab, with audio, at fixed dates.
 @MainActor
 func savedReadings(_ store: ReadingStore) throws -> [Reading] {
+    // Costs: the English one's real, the Chinese one saved before costs were kept (estimated), the
+    // stopped one's voice lookup still out.
     var english = Reading(id: UUID(), date: fixedDate(2026, 11, 29, 14, 5), app: "Safari",
                           selection: "Show HN: A tiny build cache that cut our CI from 14 to 3 minutes.",
                           chunks: ["Show HN: A tiny build cache that cut our CI from 14 to 3 minutes.", "We kept rebuilding the same 900 MB."],
@@ -138,6 +143,8 @@ func savedReadings(_ store: ReadingStore) throws -> [Reading] {
     english.cleaned = ["Show HN: a tiny build cache that cut our CI from fourteen to three minutes.",
                        "We kept rebuilding the same nine hundred megabytes."]
     english.durations = [4.2, 3.1]
+    english.addCosts(cleanup: 0.00011, voice: 0.0008, estimated: false)
+    english.addCosts(cleanup: 0.00009, voice: 0.0006, estimated: false)
     var chinese = Reading(id: UUID(), date: fixedDate(2026, 11, 28, 9, 30), app: "WeChat", selection: "今天的天气非常好，我们一起去公园散步吧。",
                           chunks: ["今天的天气非常好，我们一起去公园散步吧。"], model: ReadAloudConfig.chinese.model, voice: ReadAloudConfig.chinese.voice)
     chinese.cleaned = chinese.chunks
@@ -148,6 +155,7 @@ func savedReadings(_ store: ReadingStore) throws -> [Reading] {
     stopped.cleaned = ["The first paragraph about the trip."]
     stopped.durations = [2.4]
     stopped.stoppedEarly = true
+    stopped.addCosts(cleanup: 0.0001, voice: nil, estimated: false)
     for reading in [english, chinese, stopped] {
         for chunk in 0..<reading.ready {
             let writer = try store.writer(for: reading.id, chunk: chunk, sampleRate: 24000)

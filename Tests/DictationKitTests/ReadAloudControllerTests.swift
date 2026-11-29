@@ -394,6 +394,37 @@ final class ReadAloudControllerTests: XCTestCase {
         XCTAssertEqual(fakes.readAloud.pill.view.speedChip.text, "1.7×")
     }
 
+    /// Each chunk's cleanup cost comes from usage, its voice cost from the lookup, saved as they land.
+    func testEachChunksCostIsSaved() async throws {
+        let fakes = makeReadAloud(self, selection: .text(threeChunks), voiceCost: { key, id in
+            XCTAssertEqual(key, "test-key")
+            XCTAssertEqual(id, "gen-test")
+            return 0.002
+        })
+        _ = await fakes.readAloud.readSelection()
+        await waitForGeneration(fakes)
+        try await until { fakes.store.last.map { !$0.cost.pending } ?? false }
+        let reading = try XCTUnwrap(fakes.store.last)
+        let count = Double(reading.chunks.count)
+        XCTAssertEqual(reading.cleanupCost?.compactMap { $0 }, Array(repeating: 0.0001, count: reading.chunks.count))
+        XCTAssertEqual(reading.estimated, Array(repeating: false, count: reading.chunks.count))
+        XCTAssertEqual(reading.cost.total, count * 0.0021, accuracy: 1e-9)
+        XCTAssertEqual(reading.cost.label, String(format: "$%.4f", count * 0.0021))
+        fakes.readAloud.close()
+        _ = fakes.readAloud.replay()
+        XCTAssertEqual(fakes.store.last?.cost, reading.cost, "a replay calls nothing and adds nothing")
+    }
+
+    func testAVoiceCostOpenRouterNeverGivesIsEstimated() async throws {
+        let fakes = makeReadAloud(self, selection: .text("A short paragraph to read. And another sentence."), voiceCost: { _, _ in nil })
+        _ = await fakes.readAloud.readSelection()
+        await waitForGeneration(fakes)
+        try await until { fakes.store.last.map { !$0.cost.pending } ?? false }
+        let reading = try XCTUnwrap(fakes.store.last)
+        XCTAssertEqual(reading.estimated, [true])
+        XCTAssertTrue(reading.cost.label.hasPrefix("~$"))
+    }
+
     func testTheCommandsRunThroughCommandMode() async throws {
         let fakes = makeReadAloud(self, selection: .text("Read me, please."))
         let services = makeServices(self, readAloud: fakes.readAloud)

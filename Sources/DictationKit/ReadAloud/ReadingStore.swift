@@ -22,8 +22,83 @@ struct Reading: Codable, Equatable, Identifiable {
     var generationIDs: [String] = []
     /// The voice failed part-way: `cleaned.count` of `chunks.count` were read.
     var stoppedEarly = false
+    /// Per chunk generated, in dollars: its cleanup (nil: OpenRouter didn't say, as when it timed out)
+    /// and its voice call (nil while the lookup is on its way), and whether that voice cost is an
+    /// estimate. All nil in readings saved before costs were kept.
+    var cleanupCost: [Double?]?
+    var voiceCost: [Double?]?
+    var estimated: [Bool]?
 
     var duration: TimeInterval { durations.reduce(0, +) }
+
+    /// What a reading cost: the sum, whether any of it is estimated, and whether a lookup is still out.
+    struct Cost: Equatable {
+        var total = 0.0
+        var estimated = false
+        var pending = false
+
+        /// "$0.0123", "~$0.0123" with an estimate in it, "…" while a lookup is out.
+        var label: String { pending ? "…" : (estimated ? "~" : "") + String(format: "$%.4f", total) }
+    }
+
+    var cost: Cost {
+        var cost = Cost()
+        for chunk in 0..<ready {
+            cost.total += cleanupCost.flatMap { $0.indices.contains(chunk) ? $0[chunk] : nil } ?? 0
+            guard let voiceCost else {  // saved before costs were kept
+                cost.total += estimate(chunk)
+                cost.estimated = true
+                continue
+            }
+            if voiceCost.indices.contains(chunk), let paid = voiceCost[chunk] {
+                cost.total += paid
+                if estimated.map({ $0.indices.contains(chunk) && $0[chunk] }) ?? false { cost.estimated = true }
+            } else {
+                cost.pending = true
+            }
+        }
+        return cost
+    }
+
+    /// Chunk `chunk`'s voice cost as estimated from its characters or audio seconds (0 for an unknown model).
+    func estimate(_ chunk: Int) -> Double {
+        guard let voice = ReadAloudConfig.voices.first(where: { $0.model == model }) else { return 0 }
+        let chars = cleaned.indices.contains(chunk) ? cleaned[chunk].count : 0
+        let seconds = durations.indices.contains(chunk) ? durations[chunk] : 0
+        return voice.estimate(chars: chars, seconds: seconds)
+    }
+
+    /// A chunk generated: its costs so far (the voice's still to be looked up when `voice` is nil and not estimated).
+    mutating func addCosts(cleanup: Double?, voice: Double?, estimated isEstimate: Bool) {
+        cleanupCost = (cleanupCost ?? []) + [cleanup]
+        voiceCost = (voiceCost ?? []) + [voice]
+        estimated = (estimated ?? []) + [isEstimate]
+    }
+
+    /// Chunk `chunk`'s voice cost landed: OpenRouter's, or (nil) the estimate.
+    mutating func setVoiceCost(_ chunk: Int, _ cost: Double?) {
+        guard var costs = voiceCost, var guesses = estimated, costs.indices.contains(chunk), guesses.indices.contains(chunk) else { return }
+        costs[chunk] = cost ?? estimate(chunk)
+        guesses[chunk] = cost == nil
+        voiceCost = costs
+        estimated = guesses
+    }
+
+    /// The voice costs that landed in `saved` (a lookup saves there) and not yet here.
+    mutating func takeCosts(from saved: Reading?) {
+        guard let saved, let theirs = saved.voiceCost else { return }
+        for (chunk, cost) in theirs.enumerated() where cost != nil {
+            guard voiceCost?.indices.contains(chunk) == true, voiceCost?[chunk] == nil else { continue }
+            voiceCost?[chunk] = cost
+            if let guess = saved.estimated, guess.indices.contains(chunk) { estimated?[chunk] = guess[chunk] }
+        }
+    }
+
+    /// At launch no lookup is out: a voice cost that never landed is estimated.
+    mutating func settleCosts() {
+        guard let costs = voiceCost else { return }
+        for chunk in costs.indices where costs[chunk] == nil { setVoiceCost(chunk, nil) }
+    }
     /// Chunks with audio.
     var ready: Int { min(cleaned.count, durations.count) }
     var language: String { ReadAloudConfig.voices.first { $0.model == model }?.language ?? model }
@@ -47,6 +122,12 @@ final class ReadingStore: ObservableObject {
         self.directory = directory
         self.now = now
         prune()
+        // Launch: lookups that were out when the app quit won't land.
+        readings = readings.map { reading in
+            var settled = reading
+            settled.settleCosts()
+            return settled
+        }
     }
 
     func folder(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString, isDirectory: true) }

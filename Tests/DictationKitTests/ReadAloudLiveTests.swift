@@ -33,7 +33,7 @@ final class ReadAloudLiveTests: XCTestCase {
         let readAloud = ReadAloud(store: store, parts: ReadAloud.Parts(
             selection: { .empty }, apiKey: { key }, frontApp: { "Live test" },
             voice: { OpenRouterVoice(voice: $0, apiKey: $1, log: log) }, cleaner: { SpeechCleaner(apiKey: $0, log: log) },
-            output: SilentOutput()), log: log)
+            output: SilentOutput(), voiceCost: { await GenerationCost(apiKey: $0, log: log).cost(of: $1) }), log: log)
         addTeardownBlock { @MainActor in readAloud.close() }
         for (name, text, voice) in [("English", english, ReadAloudConfig.english), ("Chinese", chinese, ReadAloudConfig.chinese)] {
             let started = Date()
@@ -56,6 +56,17 @@ final class ReadAloudLiveTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(seconds, ReadAloud.minimumSeconds(spoken), "\(name) chunk \(chunk + 1) implausibly short")
                 XCTAssertFalse(spoken.contains("https://"), "a URL is never read out")
             }
+            // OpenRouter's records lag: the lookups land within ~15 s of each chunk.
+            let costsBy = Date().addingTimeInterval(30)
+            while store.reading(reading.id)?.cost.pending ?? false, Date() < costsBy { try await Task.sleep(for: .milliseconds(250)) }
+            let costed = try XCTUnwrap(store.reading(reading.id))
+            for chunk in 0..<costed.ready {
+                let cleanup = costed.cleanupCost?[chunk].map { String(format: "$%.6f", $0) } ?? "-"
+                let voice = costed.voiceCost?[chunk].map { String(format: "$%.6f", $0) } ?? "-"
+                print("[live] \(name) chunk \(chunk + 1) cost: cleanup \(cleanup), voice \(voice)" + (costed.estimated?[chunk] == true ? " (estimated)" : ""))
+            }
+            print("[live] \(name) total: \(costed.cost.label)")
+            XCTAssertFalse(costed.cost.pending, "\(name): every voice cost looked up")
             readAloud.close()
         }
         print("[live] clips to listen to: \(folder.path)")

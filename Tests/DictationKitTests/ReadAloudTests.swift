@@ -494,6 +494,53 @@ final class ReadingStoreTests: XCTestCase {
         XCTAssertEqual(store.audio(saved.id, chunk: 1), [], "a chunk never generated has none")
     }
 
+    func testTheCostLineSaysRealEstimatedOrPending() {
+        XCTAssertEqual(Reading.Cost(total: 0.01234).label, "$0.0123")
+        XCTAssertEqual(Reading.Cost(total: 0.01236, estimated: true).label, "~$0.0124")
+        XCTAssertEqual(Reading.Cost(total: 0.01, estimated: true, pending: true).label, "…")
+        XCTAssertEqual(ReadAloudConfig.display(model: "speechify/simba-3.5", voice: "beatrice_32"), "Simba 3.5 · beatrice")
+        XCTAssertEqual(ReadAloudConfig.display(model: "google/gemini-3.8-flash-lite-tts", voice: "Kore"), "Gemini Flash-Lite · Kore")
+        XCTAssertEqual(ReadAloudConfig.display(model: "acme/tts-9", voice: "nova"), "acme/tts-9", "an unknown model: its id")
+        XCTAssertEqual(ReadAloudConfig.english.estimate(chars: 1_000_000, seconds: 0), 11.25, accuracy: 1e-9)
+        XCTAssertEqual(ReadAloudConfig.chinese.estimate(chars: 0, seconds: 3600), 0.54, accuracy: 1e-9, "25 tokens/s at $6/1M")
+    }
+
+    /// reading.json from before costs were kept still loads, and shows the estimate.
+    func testAReadingSavedBeforeCostsLoadsWithAnEstimate() throws {
+        let dir = makeTempURL(self, "Readings")
+        let id = UUID()
+        let folder = dir.appendingPathComponent(id.uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = """
+            {"id":"\(id.uuidString)","date":"\(ISO8601DateFormatter().string(from: Date()))","app":"Safari","selection":"Hi there.",
+             "chunks":["Hi there."],"cleaned":["Hi there."],"model":"speechify/simba-3.5","voice":"beatrice_32",
+             "durations":[1.2],"generationIDs":["gen-1"],"stoppedEarly":false}
+            """
+        try old.write(to: folder.appendingPathComponent("reading.json"), atomically: true, encoding: .utf8)
+        let reading = try XCTUnwrap(ReadingStore(directory: dir).reading(id))
+        XCTAssertNil(reading.voiceCost)
+        XCTAssertEqual(reading.cost.total, 9 * 11.25 / 1_000_000, accuracy: 1e-12)
+        XCTAssertTrue(reading.cost.estimated)
+        XCTAssertEqual(reading.cost.label, "~$0.0001")
+    }
+
+    /// A lookup out when the app quit never lands: at launch it's the estimate, not "…" for good.
+    func testALookupLeftOutAtQuitIsEstimatedAtLaunch() {
+        let dir = makeTempURL(self, "Readings")
+        var pending = reading(chunks: 1)
+        pending.cleaned = ["Chunk 1."]
+        pending.durations = [1]
+        pending.addCosts(cleanup: nil, voice: nil, estimated: false)
+        let store = ReadingStore(directory: dir)
+        store.save(pending)
+        XCTAssertTrue(store.reading(pending.id)?.cost.pending ?? false)
+        let relaunched = ReadingStore(directory: dir)
+        let settled = relaunched.reading(pending.id)?.cost
+        XCTAssertEqual(settled?.total ?? 0, 8 * 11.25 / 1_000_000, accuracy: 1e-12)
+        XCTAssertEqual(settled?.estimated, true)
+        XCTAssertEqual(settled?.pending, false)
+    }
+
     func testAReadingStoppedPartWayKnowsHowFarItGot() {
         var partial = reading(chunks: 5)
         partial.cleaned = ["Chunk 1.", "Chunk 2."]

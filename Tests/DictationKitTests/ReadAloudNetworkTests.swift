@@ -108,10 +108,10 @@ final class ReadAloudNetworkTests: XCTestCase {
         let sent = SentRequests()
         let cleaner = SpeechCleaner(apiKey: "k", log: lines.log, send: { request in
             sent.add(request)
-            return (Data(#"{"choices":[{"message":{"content":" About fourteen minutes. \n"}}]}"#.utf8), 200)
+            return (Data(#"{"choices":[{"message":{"content":" About fourteen minutes. \n"}}],"usage":{"prompt_tokens":300,"completion_tokens":6,"cost":0.000123}}"#.utf8), 200)
         })
-        let text = await cleaner.clean("~14 min")
-        XCTAssertEqual(text, "About fourteen minutes.")
+        let cleaned = await cleaner.clean("~14 min")
+        XCTAssertEqual(cleaned, Cleaned(text: "About fourteen minutes.", cost: 0.000123), "the cost from usage")
         let body = try XCTUnwrap(sent.all.first?.httpBody.flatMap(OpenRouter.json))
         XCTAssertEqual(body["model"] as? String, "deepseek/deepseek-v4.1-flash")
         XCTAssertEqual((body["provider"] as? [String: Any])?["order"] as? [String], ["Together", "DeepInfra"])
@@ -119,14 +119,15 @@ final class ReadAloudNetworkTests: XCTestCase {
         let messages = try XCTUnwrap(body["messages"] as? [[String: Any]])
         XCTAssertTrue((messages[0]["content"] as? String)?.contains("a link to <site name>") ?? false, "CleanForSpeech.txt")
         XCTAssertEqual(messages[1]["content"] as? String, "~14 min")
-        XCTAssertEqual(lines.at(.info), ["cleanup deepseek/deepseek-v4.1-flash@Together,DeepInfra: 7 chars → 23 in " + lines.at(.info)[0].suffix(6)])
+        XCTAssertTrue(lines.at(.info).first?.hasPrefix("cleanup deepseek/deepseek-v4.1-flash@Together,DeepInfra: 7 chars → 23 in ") ?? false)
+        XCTAssertTrue(lines.at(.info).first?.hasSuffix(", $0.000123") ?? false, "\(lines.all)")
     }
 
     func testAFailedCleanupReadsTheRawChunkWithoutItsURLs() async {
         let lines = CloudLogTests.Lines()
         let cleaner = SpeechCleaner(apiKey: "k", log: lines.log, send: { _ in (Data(#"{"error":{"message":"overloaded"}}"#.utf8), 503) })
-        let text = await cleaner.clean("See https://github.com/acme/ci-cache/pull/2114 for details.")
-        XCTAssertEqual(text, "See a link for details.")
+        let cleaned = await cleaner.clean("See https://github.com/acme/ci-cache/pull/2114 for details.")
+        XCTAssertEqual(cleaned, Cleaned(text: "See a link for details.", cost: nil))
         XCTAssertTrue(lines.at(.error).first?.contains("overloaded") ?? false)
         XCTAssertFalse(lines.all.contains { $0.text.contains("github") }, "never the text")
     }
@@ -138,9 +139,51 @@ final class ReadAloudNetworkTests: XCTestCase {
         })
         cleaner.timeout = 0.1
         let started = Date()
-        let text = await cleaner.clean("Read www.example.com now")
+        let text = await cleaner.clean("Read www.example.com now").text
         XCTAssertEqual(text, "Read a link now")
         XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+    }
+
+    // MARK: GenerationCost
+
+    /// OpenRouter's record lags: a 404 twice, then the cost. Asked at 2, 5 and 15 s.
+    func testAVoiceCostIsLookedUpUntilTheRecordIsThere() async throws {
+        let lines = CloudLogTests.Lines()
+        let sent = SentRequests()
+        let waits = Waits()
+        var lookup = GenerationCost(apiKey: "k", log: lines.log)
+        lookup.send = { request in
+            sent.add(request)
+            return sent.all.count < 3 ? (Data(#"{"error":{"message":"Generation not found"}}"#.utf8), 404)
+                : (Data(#"{"data":{"id":"gen-abc","total_cost":0.00123}}"#.utf8), 200)
+        }
+        lookup.sleep = { waits.add($0) }
+        let cost = await lookup.cost(of: "gen-abc")
+        XCTAssertEqual(cost, 0.00123)
+        XCTAssertEqual(waits.all, [2, 3, 10], "at 2, 5 and 15 s")
+        let request = try XCTUnwrap(sent.all.last)
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(request.url?.absoluteString, "https://openrouter.ai/api/v1/generation?id=gen-abc")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer k")
+        XCTAssertTrue(lines.at(.info).first?.hasPrefix("generation gen-abc: $0.001230 in ") ?? false, "\(lines.all)")
+    }
+
+    func testAVoiceCostThatNeverComesIsEstimated() async {
+        let lines = CloudLogTests.Lines()
+        var lookup = GenerationCost(apiKey: "k", log: lines.log)
+        lookup.send = { _ in throw URLError(.notConnectedToInternet) }
+        lookup.sleep = { _ in }
+        let cost = await lookup.cost(of: "gen-x")
+        XCTAssertNil(cost)
+        XCTAssertTrue(lines.at(.notice).first?.hasPrefix("generation gen-x: no cost after 3 tries in ") ?? false, "\(lines.all)")
+        var reading = Reading(id: UUID(), date: Date(), selection: "s", chunks: ["Hello there."], cleaned: ["Hello there."],
+                              model: ReadAloudConfig.english.model, voice: ReadAloudConfig.english.voice, durations: [1])
+        reading.addCosts(cleanup: 0.0001, voice: nil, estimated: false)
+        XCTAssertEqual(reading.cost.label, "…", "the lookup still out")
+        reading.setVoiceCost(0, cost)
+        XCTAssertEqual(reading.cost.total, 0.0001 + 12 * 11.25 / 1_000_000, accuracy: 1e-12)
+        XCTAssertTrue(reading.cost.estimated)
+        XCTAssertEqual(reading.cost.label, "~$0.0002")
     }
 
     func testTheFallbackTakesEveryURLOut() {
@@ -155,4 +198,12 @@ final class SentRequests: @unchecked Sendable {
     private var requests: [URLRequest] = []
     func add(_ request: URLRequest) { lock.withLock { requests.append(request) } }
     var all: [URLRequest] { lock.withLock { requests } }
+}
+
+/// Waits a fake `sleep` was asked for (from any task).
+final class Waits: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waits: [TimeInterval] = []
+    func add(_ wait: TimeInterval) { lock.withLock { waits.append(wait) } }
+    var all: [TimeInterval] { lock.withLock { waits } }
 }

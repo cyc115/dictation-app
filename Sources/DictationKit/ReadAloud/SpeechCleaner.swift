@@ -2,7 +2,13 @@ import Foundation
 
 /// A chunk → the text to speak (a URL said as "a link to GitHub", "~14 min" as "about fourteen minutes").
 protocol SpeechCleaning {
-    func clean(_ chunk: String) async -> String
+    func clean(_ chunk: String) async -> Cleaned
+}
+
+/// The text to speak, and what the cleanup cost (nil: OpenRouter didn't say, or it fell back).
+struct Cleaned: Equatable {
+    let text: String
+    var cost: Double?
 }
 
 /// One `OpenRouter.chat` call per chunk, with `CleanForSpeech.txt` and thinking off. A failure or a
@@ -19,7 +25,7 @@ struct SpeechCleaner: SpeechCleaning {
     /// Sends the request (tests fake it).
     var send: @Sendable (URLRequest) async throws -> (Data, Int) = { try await OpenRouter.send($0, session: URLSession.shared) }
 
-    func clean(_ chunk: String) async -> String {
+    func clean(_ chunk: String) async -> Cleaned {
         let started = Date()
         let request = OpenRouter.chat(model: model.id, system: Self.instructions, user: chunk, apiKey: apiKey,
                                       extra: model.pinned.map { ["provider": OpenRouter.provider($0)] } ?? [:], timeout: timeout)
@@ -39,14 +45,15 @@ struct SpeechCleaner: SpeechCleaning {
         case .success(let (data, status)):
             let json = OpenRouter.json(data)
             if let text = OpenRouter.content(json, status: status)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
-                log.info("cleanup \(model.name): \(chunk.count) chars → \(text.count) in \(took)")
-                return text
+                let cost = OpenRouter.Usage(json).map(\.cost)
+                log.info("cleanup \(model.name): \(chunk.count) chars → \(text.count) in \(took)" + (cost.map { String(format: ", $%.6f", $0) } ?? ""))
+                return Cleaned(text: text, cost: cost)
             }
             log.error("cleanup \(model.name): \(OpenRouter.problem(json, status: status)) in \(took); reading the raw chunk")
         case .failure(let error):
             log.error("cleanup \(model.name): \((error as? URLError)?.code == .timedOut ? "no answer" : error.localizedDescription) in \(took); reading the raw chunk")
         }
-        return Self.fallback(chunk)
+        return Cleaned(text: Self.fallback(chunk), cost: nil)
     }
 
     /// The raw chunk with every URL said as "a link" (a full stop or comma after one stays).

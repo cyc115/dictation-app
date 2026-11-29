@@ -97,14 +97,16 @@ private struct ReadingRow: View {
         .accessibilityIdentifier("readAloud.row")
     }
 
-    /// "Nov 29, 2026 at 2:05 PM · Safari · 1:05 · English", with how far it got if it stopped early.
+    /// "Nov 29, 2026 at 2:05 PM · Safari · 1:05 · Simba 3.5 · beatrice · $0.0123", with how far it got
+    /// if it stopped early before the cost.
     private var details: String {
         let seconds = Int(reading.duration.rounded())
         var parts = [dates.string(reading.date, Date.FormatStyle(date: .abbreviated, time: .shortened))]
         if let app = reading.app { parts.append(app) }
         parts.append(String(format: "%d:%02d", seconds / 60, seconds % 60))
-        parts.append(reading.language)
+        parts.append(ReadAloudConfig.display(model: reading.model, voice: reading.voice))
         if reading.stoppedEarly { parts.append("stopped early, \(reading.ready) of \(reading.chunks.count)") }
+        parts.append(reading.cost.label)
         return parts.joined(separator: " · ")
     }
 }
