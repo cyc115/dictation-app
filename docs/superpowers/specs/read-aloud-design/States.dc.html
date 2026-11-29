@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader pill states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#9db4ff}a:hover{color:#c6d3ff}
+.bars span{display:block;width:2.5px;border-radius:2px}
+.bars.live span{animation:talk 900ms ease-in-out infinite alternate}
+.bars.dim span{opacity:.42}
+.bars.dots span{height:2.5px !important}
+@keyframes talk{0%{transform:scaleY(.25)}50%{transform:scaleY(1)}100%{transform:scaleY(.45)}}
+.ib{width:28px;height:28px;border-radius:14px;border:none;padding:0;display:flex;align-items:center;justify-content:center;background:transparent}
+</style>
+</helmet>
+<div style="width: 880px; height: 700px; box-sizing: border-box; padding: 36px 48px; background: #23272e; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif; color: #e9ecf1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; row-gap: 26px; align-content: start;">
+
+  <div style="display: flex; flex-direction: column; gap: 10px;">
+    <span style="font-size: 12px; font-weight: 600; color: #c9d0dc;">1 · Preparing</span>
+    <div style="position: relative; width: 116px; height: 40px; border-radius: 20px; background: rgba(15,15,15,0.92); border: 0.5px solid rgba(255,255,255,0.14); box-sizing: border-box;">
+      <button class="ib" aria-label="Cancel" style="position: absolute; left: 5px; top: 5px; background: rgba(255,255,255,0.18);"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <div class="bars dots" style="position: absolute; left: 40px; right: 8px; top: 0; height: 100%; display: flex; align-items: center; justify-content: center; gap: 2.5px;">
+        <sc-for list="{{dots}}" as="b" hint-placeholder-count="13"><span style="{{b.style}}"></span></sc-for>
+      </div>
+    </div>
+    <span style="font-size: 11.5px; line-height: 1.5; color: #9aa3b2;">Reading the selection, cleaning it, first audio on the way. The dictation pill's warm-up sweep, in the reader colour; ✕ cancels a slow start. Target under 1.5 s.</span>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px;">
+    <span style="font-size: 12px; font-weight: 600; color: #c9d0dc;">2b · Buffering mid-read</span>
+    <div style="position: relative; width: 252px; height: 40px; border-radius: 20px; background: rgba(15,15,15,0.92); border: 1.2px solid {{edge}}; box-sizing: border-box; overflow: hidden;">
+      <button class="ib" aria-label="Stop reading" style="position: absolute; left: 5px; top: 5px; background: rgba(255,255,255,0.18);"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <div style="position: absolute; left: 41px; top: 4px; width: 96px; height: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;">
+        <div class="bars dots" style="display: flex; align-items: center; gap: 2.5px; height: 18px;"><sc-for list="{{dots}}" as="b" hint-placeholder-count="13"><span style="{{b.style}}"></span></sc-for></div>
+        <span style="font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.62); font-variant-numeric: tabular-nums;">3 of 5</span>
+      </div>
+      <div style="position: absolute; right: 5px; top: 5px; display: flex; gap: 2px;">
+        <button class="ib" aria-label="Previous sentence"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3v10" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><path d="M13 3.6v8.8a.6.6 0 0 1-.92.5L5.6 8.5a.6.6 0 0 1 0-1l6.48-4.4a.6.6 0 0 1 .92.5z" fill="#fff"/></svg></button>
+        <button class="ib" aria-label="Pause" style="background: #fff;"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1.5" width="2.8" height="9" rx="0.9" fill="#000"/><rect x="7.2" y="1.5" width="2.8" height="9" rx="0.9" fill="#000"/></svg></button>
+        <button class="ib" aria-label="Next sentence"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3v10" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><path d="M3 3.6v8.8a.6.6 0 0 0 .92.5l6.48-4.4a.6.6 0 0 0 0-1L3.92 3.1A.6.6 0 0 0 3 3.6z" fill="#fff"/></svg></button>
+      </div>
+    </div>
+    <span style="font-size: 11.5px; line-height: 1.5; color: #9aa3b2;">The next sentence's audio isn't ready yet: bars turn back into the sweep in place, controls stay live. A failure mid-read ends in the red result pill (5).</span>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px;">
+    <span style="font-size: 12px; font-weight: 600; color: #c9d0dc;">2 · Playing</span>
+    <div style="position: relative; width: 252px; height: 40px; border-radius: 20px; background: rgba(15,15,15,0.92); border: 1.2px solid {{edge}}; box-sizing: border-box; overflow: hidden;">
+      <button class="ib" aria-label="Stop reading" style="position: absolute; left: 5px; top: 5px; background: rgba(255,255,255,0.18);"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <div style="position: absolute; left: 41px; top: 4px; width: 96px; height: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;">
+        <div class="bars live" style="display: flex; align-items: center; gap: 2.5px; height: 18px;"><sc-for list="{{bars}}" as="b" hint-placeholder-count="13"><span style="{{b.style}}"></span></sc-for></div>
+        <span style="font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.62); font-variant-numeric: tabular-nums;">2 of 5</span>
+      </div>
+      <div style="position: absolute; right: 5px; top: 5px; display: flex; gap: 2px;">
+        <button class="ib" aria-label="Previous sentence"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3v10" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><path d="M13 3.6v8.8a.6.6 0 0 1-.92.5L5.6 8.5a.6.6 0 0 1 0-1l6.48-4.4a.6.6 0 0 1 .92.5z" fill="#fff"/></svg></button>
+        <button class="ib" aria-label="Pause" style="background: #fff;"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1.5" width="2.8" height="9" rx="0.9" fill="#000"/><rect x="7.2" y="1.5" width="2.8" height="9" rx="0.9" fill="#000"/></svg></button>
+        <button class="ib" aria-label="Next sentence"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3v10" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><path d="M3 3.6v8.8a.6.6 0 0 0 .92.5l6.48-4.4a.6.6 0 0 0 0-1L3.92 3.1A.6.6 0 0 0 3 3.6z" fill="#fff"/></svg></button>
+      </div>
+      <div style="position: absolute; left: 20px; bottom: 0; width: 64px; height: 1.5px; border-radius: 1px; background: {{accent}};"></div>
+    </div>
+    <span style="font-size: 11.5px; line-height: 1.5; color: #9aa3b2;">Opens out from the preparing pill (380 ms). ✕ stops · ⏮ restarts this sentence, twice quickly goes back one · ⏯ · ⏭ next sentence. Bars follow the voice's level; a hairline along the bottom shows how far through.</span>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px;">
+    <span style="font-size: 12px; font-weight: 600; color: #c9d0dc;">3 · Paused</span>
+    <div style="position: relative; width: 252px; height: 40px; border-radius: 20px; background: rgba(15,15,15,0.92); border: 0.5px solid rgba(255,255,255,0.22); box-sizing: border-box; overflow: hidden;">
+      <button class="ib" aria-label="Stop reading" style="position: absolute; left: 5px; top: 5px; background: rgba(255,255,255,0.18);"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <div style="position: absolute; left: 41px; top: 4px; width: 96px; height: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;">
+        <div class="bars dim" style="display: flex; align-items: center; gap: 2.5px; height: 18px;"><sc-for list="{{flat}}" as="b" hint-placeholder-count="13"><span style="{{b.style}}"></span></sc-for></div>
+        <span style="font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.62); font-variant-numeric: tabular-nums;">Paused · 2 of 5</span>
+      </div>
+      <div style="position: absolute; right: 5px; top: 5px; display: flex; gap: 2px;">
+        <button class="ib" aria-label="Previous sentence"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3v10" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><path d="M13 3.6v8.8a.6.6 0 0 1-.92.5L5.6 8.5a.6.6 0 0 1 0-1l6.48-4.4a.6.6 0 0 1 .92.5z" fill="#fff"/></svg></button>
+        <button class="ib" aria-label="Play" style="background: #fff;"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.9v8.2a.7.7 0 0 0 1.06.6l6.6-4.1a.7.7 0 0 0 0-1.2l-6.6-4.1A.7.7 0 0 0 3 1.9z" fill="#000"/></svg></button>
+        <button class="ib" aria-label="Next sentence"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3v10" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><path d="M3 3.6v8.8a.6.6 0 0 0 .92.5l6.48-4.4a.6.6 0 0 0 0-1L3.92 3.1A.6.6 0 0 0 3 3.6z" fill="#fff"/></svg></button>
+      </div>
+    </div>
+    <span style="font-size: 11.5px; line-height: 1.5; color: #9aa3b2;">Bars settle to 42 %, the coloured edge fades to the plain one. Stays until you resume or stop; never times out while paused.</span>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px;">
+    <span style="font-size: 12px; font-weight: 600; color: #c9d0dc;">4 · Finished: the pill stays</span>
+    <div style="position: relative; width: 252px; height: 40px; border-radius: 20px; background: rgba(15,15,15,0.92); border: 0.5px solid rgba(255,255,255,0.22); box-sizing: border-box; overflow: hidden;">
+      <button class="ib" aria-label="Close" style="position: absolute; left: 5px; top: 5px; background: rgba(255,255,255,0.18);"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <div style="position: absolute; left: 41px; top: 4px; width: 96px; height: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;">
+        <div class="bars dim" style="display: flex; align-items: center; gap: 2.5px; height: 18px;"><sc-for list="{{flat}}" as="b" hint-placeholder-count="13"><span style="{{b.style}}"></span></sc-for></div>
+        <span style="font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.62); font-variant-numeric: tabular-nums;">Done · 5 of 5</span>
+      </div>
+      <div style="position: absolute; right: 5px; top: 5px; display: flex; gap: 2px;">
+        <button class="ib" aria-label="Last sentence again"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3v10" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><path d="M13 3.6v8.8a.6.6 0 0 1-.92.5L5.6 8.5a.6.6 0 0 1 0-1l6.48-4.4a.6.6 0 0 1 .92.5z" fill="#fff"/></svg></button>
+        <button class="ib" aria-label="Play again" style="background: #fff;"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round"/><path d="M2.6 1.8v3.6h3.6" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="ib" aria-label="Next sentence" disabled style="opacity: 0.35;"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3v10" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><path d="M3 3.6v8.8a.6.6 0 0 0 .92.5l6.48-4.4a.6.6 0 0 0 0-1L3.92 3.1A.6.6 0 0 0 3 3.6z" fill="#fff"/></svg></button>
+      </div>
+      <div style="position: absolute; left: 20px; bottom: 0; width: 212px; height: 1.5px; border-radius: 1px; background: {{accent}}; opacity: 0.5;"></div>
+    </div>
+    <span style="font-size: 11.5px; line-height: 1.5; color: #9aa3b2;">No finish message: the same pill, at the end. ⏯ becomes replay (from the saved audio, no new cost). Closes only when you press ✕. Every reading's audio is saved for 7 days; “replay last reading” brings this pill back, replacing any pill showing.</span>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px;">
+    <span style="font-size: 12px; font-weight: 600; color: #c9d0dc;">5 · Nothing selected</span>
+    <div style="height: 40px; width: fit-content; padding: 0 18px; border-radius: 20px; background: rgba(15,15,15,0.92); border: 0.5px solid rgba(255,255,255,0.14); box-sizing: border-box; display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; color: #fff;">
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="#ff6a60" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Select some text first</span>
+    </div>
+    <span style="font-size: 11.5px; line-height: 1.5; color: #9aa3b2;">Command result pill (red). Same for “Couldn't reach the voice” with the reason in errors.log.</span>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px;">
+    <span style="font-size: 12px; font-weight: 600; color: #c9d0dc;">Anatomy · 252 × 40 pt</span>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; row-gap: 4px; font-size: 11.5px; line-height: 1.5; color: #9aa3b2;">
+      <span>Pill, buttons</span><span style="color: #e9ecf1;">Same as dictation: 40 pt tall, 28 pt circles, 6 pt inset</span>
+      <span>Colour</span><span style="color: #e9ecf1;">Reader violet: bars, edge 80 %, progress</span>
+      <span>Bars</span><span style="color: #e9ecf1;">13 bars, 2.5 pt, from the audio's level</span>
+      <span>Caption</span><span style="color: #e9ecf1;">10 pt semibold, tabular digits</span>
+      <span>Motion</span><span style="color: #e9ecf1;">Reduce Motion: no sweep, no width animation</span>
+    </div>
+  </div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#B794FF","options":["#B794FF","#FFB547","#5AD1C4","#FFFFFF"]},"$preview":{"width":880,"height":700}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#B794FF';
+    const v = [1.0, 0.72, 0.93, 0.8, 1.0, 0.66, 0.88, 0.97, 0.76, 0.9, 0.7, 1.0, 0.84];
+    const sweep = [0.24, 0.26, 0.32, 0.45, 0.62, 0.78, 0.8, 0.66, 0.48, 0.34, 0.27, 0.24, 0.24];
+    return {
+      accent,
+      edge: accent + 'CC',
+      bars: v.map((x, i) => ({ style: 'height:' + Math.round(18 * x) + 'px;background:' + accent + ';animation-delay:' + (i * 0.11 % 0.9).toFixed(2) + 's' })),
+      flat: v.map((x) => ({ style: 'height:' + Math.round(7 * x) + 'px;background:' + accent })),
+      dots: sweep.map((a) => ({ style: 'height:2.5px;background:' + accent + ';opacity:' + a }))
+    };
+  }
+}
+</script>
+</body>
+</html>

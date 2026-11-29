@@ -2,7 +2,7 @@
 
 Select text in any app, go into command mode, say "read this". The app cleans the text up for listening and reads it aloud, and a reader pill at the bottom of the screen controls playback. Every reading is saved for 7 days and can be replayed from the pill, by voice, or from a new Read Aloud tab.
 
-- Design (pill states, sizes, motion): https://claude.ai/artifact/BawD5Fn5oowdpf4Rh3aNct (prototype board and states board)
+- Design (pill states, sizes, motion): https://claude.ai/artifact/BawD5Fn5oowdpf4Rh3aNct (prototype board and states board; source in [read-aloud-design/](read-aloud-design/)). Where the canvas and this spec differ (it still says sentences, 1.5 s, and shows the reader pill in the dictation slot), **this spec wins**.
 - Voice research: [docs/research/2026-11-29-read-aloud-tts.md](../../research/2026-11-29-read-aloud-tts.md)
 - Listening test and streaming timings: https://claude.ai/artifact/6uZchC3gRvpwetre83tCFP
 
@@ -44,7 +44,7 @@ Everything lives in a new feature folder, `Sources/DictationKit/ReadAloud/`, wit
 
 Simple, and easy to refactor later. The core dictation code changes as little as possible:
 
-- **Outside `ReadAloud/` and `Commands/`:** only the hooks listed under "Changes outside ReadAloud/": about 30 lines in total, none of them in the dictation, speech, polish or audio paths. Nothing in `OverlayWindow` changes. The reader pill has its own small panel, using `PillLayout`'s sizes and `CircleButton`. Sharing a panel with the dictation pill is a later refactor, not part of this change.
+- **Outside `ReadAloud/` and `Commands/`:** only the hooks listed under "Changes outside ReadAloud/": about 30 lines in total. In the dictation path, only the one `onDictationStart` closure; nothing in speech, polish or audio. Nothing in `OverlayWindow` changes. The reader pill has its own small panel, using `PillLayout`'s sizes and `CircleButton`. Sharing a panel with the dictation pill is a later refactor, not part of this change.
 - **No Settings section in v1:** models, voices, the cleanup model and the 7 days are constants in one file, `ReadAloudConfig.swift`.
 - **One straight pipeline:** chunks are handled one at a time, in order, ahead of playback (clean → speak → save). Both voices generate several times faster than they play, so there's no need to run chunks in parallel.
 - **Plain types and protocols:** the cleaner, the voice, the selection reader and the clock are protocols or closures, injected, so each piece can be swapped or rewritten alone.
@@ -56,22 +56,23 @@ Simple, and easy to refactor later. The core dictation code changes as little as
   2. Otherwise: save the pasteboard (all items, as `TextInjector` does), press ⌘C, wait for `changeCount` to move (poll 20 ms, up to 400 ms), read the string, restore the pasteboard. Pasteboard and key press are injected (tests use a private pasteboard, as `TextInjector.pasteboard`).
   - Empty → `CommandResult(ok: false, message: "Select some text first")`.
   - Over 20,000 characters: keep the first 20,000, cut at a paragraph or sentence end, and log that it was cut.
-  - **Prove this first** in Chrome, Safari, a native app (Notes or Mail), and an Electron app (Slack or VS Code): which path each one takes, and that the clipboard comes back intact. Write the results into the PR description.
+  - It logs which path it took (AX or ⌘C) and the character count, never the text, so Fable can prove it on the installed build in Chrome, Safari, a native app (Notes or Mail) and an Electron app (Slack or VS Code), and check the clipboard comes back intact. The builder can't drive those apps; unit tests cover the logic.
 - **`ReadingChunker`** (pure): text → `[String]`.
   - Paragraphs split on newlines; bullets and blank lines dropped.
-  - Target size per chunk: English 300–900 chars, Chinese 100–300 chars (count CJK characters as Chinese). A shorter paragraph joins the next; a longer one splits at the last sentence end (`. ! ? 。！？`) before the limit, else at the limit.
+  - Target size per chunk: English 250–650 chars, Chinese 80–180 chars (count CJK characters as Chinese); Gemini was tested to read every word up to 667 English / 187 Chinese chars, so don't go above that. A shorter paragraph joins the next; a longer one splits at the last sentence end (`. ! ? 。！？`) before the limit, else at the limit.
   - First chunk: at most 2 sentences and at most 250 English / 80 Chinese chars, so the first request returns fast (Gemini's whole-chunk wait).
 - **`SpeechCleaner`**: chunk → text to speak.
   - One `OpenRouter.chat` call per chunk, with `ReadAloud/CleanForSpeech.txt` and the reasoning-off rule. Instructions: keep the language and every sentence's meaning; never summarize or add. URL → "a link to <site name>" (github.com → "GitHub"). Drop IDs, hashes, tracking numbers. Units, symbols and abbreviations → spoken words ("~14 min" → "about fourteen minutes"). A code block → "a code snippet that <one short clause>". Markdown, emoji and table pipes are not read. Return only the text.
-  - A cleanup failure or timeout (4 s) falls back to the raw chunk. The reading never stops because cleanup failed.
+  - A cleanup failure or timeout (4 s) falls back to the raw chunk with URLs replaced by "a link" (one regex), so a URL is never read out. The reading never stops because cleanup failed.
 - **`VoiceRouter`** (pure): selection → `(model, voice)`. Any CJK character anywhere in the selection → Gemini voice; else Simba. Decided once per reading, so the voice never changes mid-read.
 - **`OpenRouterVoice`**: `func speak(_ text: String) -> AsyncThrowingStream<Data, Error>` of PCM.
   - Request built with `OpenRouter.post` to `/api/v1/audio/speech`; read with `URLSession.bytes(for:)` so Simba's streamed bytes play as they arrive (a new call beside `OpenRouter.send`, which buffers).
   - Read the sample rate from `Content-Type`.
   - Keep `X-Generation-Id` for the log.
+  - Implausibly short audio (Gemini skipped a repeated passage in testing): fewer than 1 s of audio per 25 English / 7 Chinese chars → log it and retry the chunk once.
   - Behind a protocol (`ReadAloudVoice`) so tests fake it and another engine (Apple's voice, on-device Qwen3-TTS) can be added later.
 - **`ReadingStore`**: `AppPaths.directory("Readings")/<uuid>/`.
-  - Each reading: `reading.json` (date, front app name, the raw selection, the cleaned chunks, model, voice, per-chunk durations, generation ids) and `chunk-N.m4a` (AAC, written as PCM arrives; 24 kHz PCM would be about 170 MB/hour).
+  - Each reading: `reading.json` (date, front app name, the raw selection, the cleaned chunks, model, voice, per-chunk durations, generation ids) and `chunk-N.m4a` (AAC at the encoder's default bitrate, written as PCM arrives; don't force a bitrate, 96 kbps is refused for 24 kHz mono; 24 kHz PCM would be about 170 MB/hour).
   - Readings older than 7 days are deleted at launch and after each new reading.
   - A reading stopped part-way keeps what was generated; replaying it plays what's there. If the selection is still available, replay does not generate the rest.
   - Made once in `AppServices.live()` and handed in; tests use a temp folder.
@@ -89,8 +90,10 @@ Simple, and easy to refactor later. The core dictation code changes as little as
 ### Changes outside ReadAloud/
 
 - **Built-in toggles**: `Command` gains `defaultOn` (false for `read-aloud` and `replay-reading`, true for the rest). Turned-off built-ins are a set in `AppSettings` (injected `UserDefaults`). They drop out of everything: `Command.all` (so the decider, `fix`'s choices and the writer never see them) and `speechContext` (their `builtInWords` too). The Commands tab's built-in rows get the scripts' toggle.
-- **Command hooks**: `SystemCommands.live` gains `read-aloud` and `replay-reading`, calling the injected `ReadAloud`. `CommandResult` gains `showsPill: Bool = true`. A successful read or replay returns `showsPill: false`, and `DictationController.runCommand` then skips `overlay.show(run.message)`. Failures still show the red pill.
-- **Dictation while a pill is open**: `DictationController` gains one `onDictationStart` closure (set in `AppServices`; the controller knows nothing about reading). `ReadAloud` uses it to pause and hide the reader pill, since `OutputMuter` mutes the output anyway. When the dictation ends, the reader pill comes back paused, unless that dictation was a `read-aloud` or `replay-reading`, which replaces it.
+- **Command hooks**: `SystemCommands.live` gains `read-aloud` and `replay-reading`, calling the injected `ReadAloud`. They return as soon as the reading has started; the usual result pill shows its short green message ("Reading", "Replaying") in the dictation slot as for any command, and failures show the red one. No change to `CommandResult`, `CommandRun` or `runCommand`.
+- **Where the reader pill sits**: one row above the dictation pill's slot (its bottom edge 10 pt above the dictation pill's top), so the two never cover each other: the dictation pill, the processing pill and result messages keep their spot, and the reader pill never has to hide or come back.
+- **Dictation while a pill is open**: `DictationController` gains one `onDictationStart` closure (set in `AppServices`; the controller knows nothing about reading). `ReadAloud` uses it to pause, since `OutputMuter` mutes the output anyway. The pill stays, paused; you resume it. A dictation that is itself `read-aloud` or `replay-reading` replaces the reading.
+- **Relaunch when idle**: a reading that is playing counts as busy (`AppRelaunch`'s `isBusy`, set in `AppDelegate`), so a new build never cuts off audio. Paused or done does not count, so builds still apply. `ReadAloud` calls `relaunchIfIdle()` when playback pauses or ends. After a relaunch the pill is gone; the reading is in the Read Aloud tab and "replay last reading" brings it back.
 - **`AppServices.live()`**: makes `ReadingStore` and `ReadAloud` and hands them in.
 - **Main window**: `.readAloud` tab ("Read Aloud", `speaker.wave.2`) after Commands, shown only while `read-aloud` is on or readings exist.
 - **`builtInWords`**: add "read this", "read it to me", "read aloud", "replay last reading", "朗读", "读一下", "重播".
@@ -118,7 +121,7 @@ Simple, and easy to refactor later. The core dictation code changes as little as
   - `ReadingStore` in a temp folder: write, list, 7-day prune, part-way reading.
   - `ReaderState`: every transition, back's 2 s rule, the end state.
   - Built-in toggles: turned-off commands missing from `Command.all`, `fix` choices and `speechContext`.
-  - `CommandResult.showsPill` respected by the controller.
+  - The `onDictationStart` hook pauses an open reading; a playing reading makes `isBusy` true, paused/done doesn't.
 - **UI**:
   - `HostedView` + accessibility identifiers (`reader.close`, `reader.back`, `reader.toggle`, `reader.next`, `readAloud.row.replay`), driven with `click(_:)`.
   - Snapshots of each pill state (preparing, playing, paused, buffering, done), both `.png` and `.alt.png`.
@@ -126,9 +129,11 @@ Simple, and easy to refactor later. The core dictation code changes as little as
   - Dates from `\.dateContext`.
 - **Performance**: `assertFaster` budgets for the level tap (per buffer) and `ReaderState.look(at:)` + draw per frame, in `PerformanceTests.swift`.
 - **Live** (`./test.sh --live`, through `ReadAloud.start` with an injected selection, not a helper):
-  - One English and one Chinese paragraph through the real cleanup and both real voices; first audio under 2 s for Simba, under 4.5 s for Gemini (cleanup included).
-  - Asserts the m4a files exist and their durations are plausible (chars per second within a range).
+  - One English and one Chinese paragraph through the real cleanup and both real voices. Logs time to first audio (cleanup included); fails only past 10 s.
+  - Asserts the m4a files exist and their durations are plausible (the same chars-per-second rule as the retry).
   - Leaves the clips in a temp folder and prints the path so Mike can listen.
+  - Real decider (Jev, and the local Decider when open): "read this", "read it to me", "朗读一下" → `read-aloud`; "replay last reading", "重播" → `replay-reading`; "repeat that" still → `repeat`.
+  - The builder writes these but doesn't run them: live, paid and real-app passes are Fable's.
 
 ## Out of scope (v1)
 
