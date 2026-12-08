@@ -11,12 +11,17 @@ protocol PolishBackend {
     var name: String { get }
     /// The same backend, adding each call's usage to `meter` where it can tell (OpenRouter); else itself.
     func metered(by meter: UsageMeter) -> PolishBackend
+    /// Its answers go through `PolishGuard` (a translated reply gives your words). Only Apple's
+    /// on-device model: the guard was measured on it, and cloud polish fixes misheard English
+    /// ("get hub" → GitHub) that the guard would undo.
+    var guardsTranslation: Bool { get }
 }
 
 extension PolishBackend {
     func prepare() {}
     func metered(by meter: UsageMeter) -> PolishBackend { self }
     var name: String { String(describing: Self.self) }
+    var guardsTranslation: Bool { false }
 }
 
 enum PolishError: LocalizedError {
@@ -132,7 +137,8 @@ class PolishService {
         var by = ModelAnswer(main: backend.name, backup: backupAsked ? backup?.name : nil, byBackup: byBackup)
         // A polish that translated your English (`PolishGuard`): your words, as if it returned nothing,
         // but marked as given up so History says the raw text was pasted.
-        if !cleaned.isEmpty && PolishGuard.translatedEnglish(raw: text, polished: cleaned) {
+        let answered = byBackup ? backup ?? backend : backend
+        if answered.guardsTranslation && !cleaned.isEmpty && PolishGuard.translatedEnglish(raw: text, polished: cleaned) {
             let words = PolishGuard.keptWords(raw: text, polished: cleaned)
             log.notice("polish from \(by.model) kept \(words.kept) of \(words.total) English words, the raw text is used")
             failures.add(.init(model: by.model, message: PolishGuard.message))
@@ -160,6 +166,7 @@ final class OnDevicePolish: PolishBackend {
     }
 
     var name: String { "apple:on-device" }
+    var guardsTranslation: Bool { true }
 
     func prepare() {
         guard case .available = SystemLanguageModel.default.availability else { return }

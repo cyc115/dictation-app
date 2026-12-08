@@ -8,8 +8,9 @@ import Foundation
 ///
 /// Measured (46 synthetic mixed clips, Apple polish): mixed-speech error 17.2% → 13.2% from Qwen's
 /// transcript, 26.6% → 21.0% from Nano's; on the 88-case polish set it fired twice and changed no
-/// pass/fail; on 30 real corrected dictations it fired once or twice, neutral. Cloud polish never
-/// tripped it on the polish set, so it checks every model's answer.
+/// pass/fail; on 30 real corrected dictations it fired once or twice, neutral. It checks only Apple's
+/// answers (`PolishBackend.guardsTranslation`): cloud polish fixes misheard English ("get hub" →
+/// GitHub), and in a dictation whose only English is that term the guard would undo the fix.
 enum PolishGuard {
     /// Why the transcript was used, for History and the kept recording.
     static let message = "Translated your English words, so your words were used unpolished."

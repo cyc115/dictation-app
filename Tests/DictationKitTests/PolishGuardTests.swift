@@ -59,11 +59,23 @@ final class PolishGuardTests: XCTestCase {
         lazy var log = CloudLog { [unowned self] level, text in self.all.append((level, text)) }
     }
 
+    /// A fake that answers like Apple's on-device model: its answers are checked.
+    private func apple(_ output: String, delay: TimeInterval = 0) -> FakePolish {
+        let fake = FakePolish(delay: delay, output: output)
+        fake.name = "apple:on-device"
+        fake.guardsTranslation = true
+        return fake
+    }
+
+    func testOnlyApplesModelIsChecked() {
+        XCTAssertTrue(OnDevicePolish().guardsTranslation)
+        XCTAssertFalse(OpenRouterPolish(model: "m", apiKey: "k").guardsTranslation,
+                       "cloud polish fixes misheard English the guard would undo")
+    }
+
     func testServiceReturnsYourWordsWhenPolishTranslated() async throws {
         let lines = Lines()
-        let fake = FakePolish(output: translated)
-        fake.name = "apple:on-device"
-        let service = PolishService(backend: fake, log: lines.log)
+        let service = PolishService(backend: apple(translated), log: lines.log)
         let result = await service.polishReporting(raw)
         XCTAssertEqual(result.text, raw, "the transcript, as if polish returned nothing")
         XCTAssertEqual(result.error, PolishGuard.message, "kept with the recording")
@@ -81,7 +93,7 @@ final class PolishGuardTests: XCTestCase {
 
     func testServiceKeepsAPolishThatKeptTheEnglish() async {
         let polished = "我觉得这个 feature 的 UI 太 ugly 了，你帮我 redesign 一下吧。"
-        let result = await PolishService(backend: FakePolish(output: polished)).polishReporting(raw)
+        let result = await PolishService(backend: apple(polished)).polishReporting(raw)
         XCTAssertEqual(result.text, polished)
         XCTAssertNil(result.error)
         XCTAssertNil(result.by?.failed)
@@ -90,7 +102,7 @@ final class PolishGuardTests: XCTestCase {
 
     /// An empty reply is the old path (your words, nothing failed), not a translation.
     func testEmptyReplyOnMixedDictationIsNotATranslation() async {
-        let result = await PolishService(backend: FakePolish(output: "  \n")).polishReporting(raw)
+        let result = await PolishService(backend: apple("  \n")).polishReporting(raw)
         XCTAssertEqual(result.text, raw)
         XCTAssertNil(result.error)
         XCTAssertNil(result.by?.failed)
@@ -104,11 +116,31 @@ final class PolishGuardTests: XCTestCase {
         XCTAssertTrue(PolishGuard.translatedEnglish(raw: "用 type script 写", polished: "用 TypeScript 写。"))
     }
 
-    func testBackupThatTranslatedIsNamed() async {
-        let main = FakePolish(delay: 2, output: "main"), backup = FakePolish(output: translated)
-        main.name = "main"; backup.name = "backup"
-        let result = await PolishService(backend: main, backup: backup, backupAfter: 0.05).polishReporting(raw)
+    func testAppleBackupThatTranslatedIsNamed() async {
+        let main = FakePolish(delay: 2, output: "main")
+        main.name = "main"
+        let result = await PolishService(backend: main, backup: apple(translated), backupAfter: 0.05).polishReporting(raw)
         XCTAssertEqual(result.text, raw)
-        XCTAssertEqual(result.by?.failures?.map(\.model), ["backup"])
+        XCTAssertEqual(result.by?.failures?.map(\.model), ["apple:on-device"])
+    }
+
+    /// A cloud model's reply that looks translated is used: it may be a fix ("get hub" → GitHub).
+    func testCloudReplyIsLeftAlone() async {
+        let cloud = FakePolish(output: translated)
+        cloud.name = "openrouter:m"
+        let result = await PolishService(backend: cloud).polishReporting(raw)
+        XCTAssertEqual(result.text, translated)
+        XCTAssertNil(result.error)
+        XCTAssertNil(result.by?.failed)
+        XCTAssertNil(result.by?.failures)
+    }
+
+    /// Apple as the main model, but the cloud backup answered first: the backup's reply is used as is.
+    func testCloudBackupAnsweringForAppleIsLeftAlone() async {
+        let backup = FakePolish(output: translated)
+        backup.name = "openrouter:m"
+        let result = await PolishService(backend: apple("main", delay: 2), backup: backup, backupAfter: 0.05).polishReporting(raw)
+        XCTAssertEqual(result.text, translated)
+        XCTAssertNil(result.by?.failed)
     }
 }

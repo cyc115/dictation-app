@@ -308,6 +308,7 @@ final class FakePolish: PolishBackend {
     let error: PolishError?
     let log: EventLog?
     var name = "FakePolish"
+    var guardsTranslation = false
 
     init(delay: TimeInterval = 0, output: String? = nil, error: PolishError? = nil, log: EventLog? = nil) {
         self.delay = delay
