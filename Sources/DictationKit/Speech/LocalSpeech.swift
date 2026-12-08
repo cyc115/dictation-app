@@ -46,9 +46,11 @@ final class LocalSpeechModel: ObservableObject {
     /// Where a second pass after an echoed context is noted (tests read it).
     var log: CloudLog = .speech
 
-    private let runtime: SpeechRuntime
+    let runtime: SpeechRuntime
     private var lastUsed = Date.distantPast
     private var preparing: Task<Void, Error>?
+    /// `unload()` came while loading: unload once it's done, unless `prepare()` is called again first.
+    private var unloadWhenPrepared = false
     private var idleTimer: Timer?
 
     init(repo: String, runtime: SpeechRuntime = MLXSpeechRuntime()) {
@@ -68,6 +70,7 @@ final class LocalSpeechModel: ObservableObject {
     @discardableResult
     func prepare() -> Task<Void, Error> {
         lastUsed = now()
+        unloadWhenPrepared = false
         if let preparing { return preparing }
         if state == .ready { return Task {} }
         let task = Task { @MainActor in
@@ -145,13 +148,18 @@ final class LocalSpeechModel: ObservableObject {
         return unload()
     }
 
-    /// Drops the model from memory now, if it's in memory (the next dictation loads it again).
-    /// For switching models (Settings › Experimental's Cohere Nano); `unloadIfIdle` for the rest.
+    /// Drops the model from memory now, if it's in memory (the next dictation loads it again);
+    /// while it's still downloading or loading, once that's done, unless `prepare()` is called in
+    /// the meantime (it's wanted again). For switching models (Settings › Experimental's Cohere
+    /// Nano); `unloadIfIdle` for the rest.
     @discardableResult
     func unload() -> Task<Void, Never>? {
-        if let preparing {  // still downloading or loading: unloaded once that's done
+        if let preparing {
+            unloadWhenPrepared = true
             return Task { @MainActor in
                 _ = try? await preparing.value
+                guard self.unloadWhenPrepared else { return }
+                self.unloadWhenPrepared = false
                 await self.unload()?.value
             }
         }

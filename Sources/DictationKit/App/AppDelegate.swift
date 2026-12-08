@@ -68,6 +68,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         overlay.onConfirm = { [weak self] in self?.dictation.stop() }
         dictation.onDictatingChanged = { [weak self] in self?.updateStatusIcon() }
         dictation.onIdle = { [weak self] in
+            self?.nanoSwitch?.settingsChanged()  // a switch made mid-dictation
             self?.relaunch.relaunchIfIdle()
             self?.services.updates.relaunchIfIdle()
             self?.services.intake.scheduleAfterIdle()
@@ -77,7 +78,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // go ahead once it pauses, ends or closes.
         dictation.onDictationStart = { [weak self] in self?.services.readAloud.dictationStarted() }
         services.readAloud.onIdle = { [weak self] in self?.relaunch.relaunchIfIdle(); self?.services.updates.relaunchIfIdle() }
-        nanoSwitch = CohereNanoSwitch(settings: settings)
+        nanoSwitch = CohereNanoSwitch(settings: settings, isBusy: { [weak self] in self?.dictation.isBusy ?? false })
         settings.onChange = { [weak self] in self?.settingsChanged() }
         settingsCommands = SettingsCommand.observe(settings)
         exclusion.onChange = { [weak self] in self?.updateStatusIcon(); self?.updateMenu() }

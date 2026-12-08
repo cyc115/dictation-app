@@ -14,7 +14,8 @@ enum CohereNano {
     static let repo = "mlx-community/cohere-transcribe-2.0-nano-8bit"
 
     /// The speech model to use for a setup's `localModelID`: Nano in place of the On-device setup's
-    /// Qwen when the toggle is on; any other model (a custom setup's) as it is.
+    /// Qwen 1.7B when the toggle is on (also in a custom setup that names that same repo); any other
+    /// model as it is.
     static func repo(for id: String, on: Bool) -> String {
         on && id == DictationSetup.onDevice.localModelID ? repo : id
     }
@@ -111,6 +112,7 @@ final class CohereNanoTranscriber {
 
     /// Up to 35 s of audio.
     func transcribePiece(_ samples: [Float]) -> String {
+        guard samples.count >= 160 else { return "" }  // not one 10 ms frame: nothing to hear
         let (features, length) = features(MLXArray(samples))
         let (memory, valid) = model.encode(features.asType(model.dtype), length: length)
         let cache = model.makeCache()

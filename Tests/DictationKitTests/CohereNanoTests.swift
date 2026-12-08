@@ -40,10 +40,10 @@ final class CohereNanoTests: XCTestCase {
     }
 
     func testTheAppMakesNanoWithItsOwnRuntime() {
-        XCTAssertTrue(CohereNano.isNano(CohereNano.repo))
-        XCTAssertFalse(CohereNano.isNano(qwen))
+        XCTAssertTrue(LocalSpeechModel.named(CohereNano.repo).runtime is CohereNanoRuntime)
+        XCTAssertTrue(LocalSpeechModel.named(qwen).runtime is MLXSpeechRuntime, "Qwen as before")
         XCTAssertFalse(CohereNanoRuntime().takesContext, "no context words")
-        XCTAssertTrue(FakeSpeechRuntime().takesContext, "Qwen's runtimes take them")
+        XCTAssertTrue(MLXSpeechRuntime().takesContext, "Qwen takes them")
     }
 
     // MARK: Context words
@@ -153,17 +153,56 @@ final class CohereNanoTests: XCTestCase {
         XCTAssertEqual(nano.state, .onDisk, "turning it off always frees Nano")
     }
 
+    /// Waits (briefly) until the model is downloading.
+    private func untilDownloading(_ model: LocalSpeechModel) async throws {
+        for _ in 0..<200 where !model.isDownloading { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(model.isDownloading)
+    }
+
     func testUnloadWhileLoadingUnloadsOnceLoaded() async throws {
         let runtime = FakeSpeechRuntime()
         runtime.holdDownload = true
         let model = LocalSpeechModel(repo: CohereNano.repo, runtime: runtime)
         model.prepare()
-        try await Task.sleep(for: .milliseconds(50))
+        try await untilDownloading(model)
         let unloading = try XCTUnwrap(model.unload())
         runtime.finishDownload()
         await unloading.value
         XCTAssertEqual(model.state, .onDisk)
         XCTAssertEqual(runtime.log, ["download", "load", "unload"])
+    }
+
+    /// Switched on and back off while it loads: the model is wanted again, so it stays.
+    func testWantedAgainWhileLoadingIsKept() async throws {
+        let runtime = FakeSpeechRuntime()
+        runtime.holdDownload = true
+        let model = LocalSpeechModel(repo: CohereNano.repo, runtime: runtime)
+        model.prepare()
+        try await untilDownloading(model)
+        let unloading = try XCTUnwrap(model.unload())
+        let preparing = model.prepare()
+        runtime.finishDownload()
+        try await preparing.value
+        await unloading.value
+        XCTAssertEqual(model.state, .ready)
+        XCTAssertEqual(runtime.log, ["download", "load"])
+    }
+
+    /// Switched mid-dictation: nothing happens until the dictation is done.
+    func testASwitchMidDictationWaitsUntilItsDone() async throws {
+        let settings = settingsWithModels()
+        var busy = true
+        let switcher = CohereNanoSwitch(settings: settings, isBusy: { busy })
+        let qwenModel = settings.localModelNamed(qwen)
+        try await qwenModel.prepare().value
+        settings.cohereNano = true
+        switcher.settingsChanged()
+        XCTAssertEqual(qwenModel.state, .ready, "the dictation keeps Qwen")
+        busy = false
+        switcher.settingsChanged()  // the dictation is done (onIdle)
+        XCTAssertEqual(qwenModel.state, .onDisk)
+        try await settings.localModelNamed(CohereNano.repo).prepare().value
+        XCTAssertEqual(settings.localModelNamed(CohereNano.repo).state, .ready)
     }
 
     // MARK: Settings
@@ -290,9 +329,9 @@ final class CohereNanoTests: XCTestCase {
             XCTAssertEqual(engine.lastAnswer, ModelAnswer(main: "local:mlx-community/cohere-transcribe-2.0-nano-8bit"))
         }
         // Switching back gives the memory back.
-        model.unload()
+        let unloading = try XCTUnwrap(model.unload())
         let unloaded = expectation(description: "unloaded")
-        Task { try? await Task.sleep(for: .milliseconds(300)); unloaded.fulfill() }
+        Task { await unloading.value; unloaded.fulfill() }
         wait(for: [unloaded], timeout: 5)
         XCTAssertEqual(model.state, .onDisk)
     }
