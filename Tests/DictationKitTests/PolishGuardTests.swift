@@ -88,6 +88,22 @@ final class PolishGuardTests: XCTestCase {
         XCTAssertNil(result.by?.failures)
     }
 
+    /// An empty reply is the old path (your words, nothing failed), not a translation.
+    func testEmptyReplyOnMixedDictationIsNotATranslation() async {
+        let result = await PolishService(backend: FakePolish(output: "  \n")).polishReporting(raw)
+        XCTAssertEqual(result.text, raw)
+        XCTAssertNil(result.error)
+        XCTAssertNil(result.by?.failed)
+        XCTAssertNil(result.by?.failures)
+    }
+
+    /// The measured rule's known cost: a short mixed dictation whose only English word polish fixed
+    /// or joined counts as dropped, so the transcript is used. Measured neutral on real dictations.
+    func testFixingTheOnlyEnglishWordFires() {
+        XCTAssertTrue(PolishGuard.translatedEnglish(raw: "帮我 bild 一个", polished: "帮我 build 一个。"))
+        XCTAssertTrue(PolishGuard.translatedEnglish(raw: "用 type script 写", polished: "用 TypeScript 写。"))
+    }
+
     func testBackupThatTranslatedIsNamed() async {
         let main = FakePolish(delay: 2, output: "main"), backup = FakePolish(output: translated)
         main.name = "main"; backup.name = "backup"

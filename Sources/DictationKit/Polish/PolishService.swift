@@ -96,8 +96,8 @@ class PolishService {
         var all: [ModelAnswer.Failure] { lock.withLock { items } }
     }
 
-    /// The race: the polished text (the transcript if it came back empty) or why it failed, and who
-    /// answered and which requests failed.
+    /// The race: the polished text (the transcript if it came back empty, or translated your English:
+    /// `PolishGuard`) or why it failed, and who answered and which requests failed.
     private func run(_ text: String) async -> (Result<String, Error>, ModelAnswer) {
         let backend = backend, backup = backup, log = log, started = Date(), failures = Failures()
         let took = { CloudLog.seconds(Date().timeIntervalSince(started)) }
@@ -132,7 +132,7 @@ class PolishService {
         var by = ModelAnswer(main: backend.name, backup: backupAsked ? backup?.name : nil, byBackup: byBackup)
         // A polish that translated your English (`PolishGuard`): your words, as if it returned nothing,
         // but marked as given up so History says the raw text was pasted.
-        if PolishGuard.translatedEnglish(raw: text, polished: cleaned) {
+        if !cleaned.isEmpty && PolishGuard.translatedEnglish(raw: text, polished: cleaned) {
             let words = PolishGuard.keptWords(raw: text, polished: cleaned)
             log.notice("polish from \(by.model) kept \(words.kept) of \(words.total) English words, the raw text is used")
             failures.add(.init(model: by.model, message: PolishGuard.message))
