@@ -38,6 +38,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         settings: settings, overlay: overlay, injector: injector, history: services.history, insights: services.insights,
         archive: services.archive, muter: muter, commandMode: services.commands, vocabulary: services.vocabulary)
     private let relaunch = AppRelaunch()
+    /// Settings › Experimental's Cohere Nano: frees the speech model it replaces.
+    private var nanoSwitch: CohereNanoSwitch?
     private var bundleWatcher: BundleWatcher?
     private lazy var exclusion = ExclusionWatcher(excluded: settings.excludedApps)
     /// `DictationApp settings set …` from a script.
@@ -75,6 +77,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // go ahead once it pauses, ends or closes.
         dictation.onDictationStart = { [weak self] in self?.services.readAloud.dictationStarted() }
         services.readAloud.onIdle = { [weak self] in self?.relaunch.relaunchIfIdle(); self?.services.updates.relaunchIfIdle() }
+        nanoSwitch = CohereNanoSwitch(settings: settings)
         settings.onChange = { [weak self] in self?.settingsChanged() }
         settingsCommands = SettingsCommand.observe(settings)
         exclusion.onChange = { [weak self] in self?.updateStatusIcon(); self?.updateMenu() }
@@ -166,6 +169,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             applyShortcuts(to: hotkey)
         }
         exclusion.excluded = settings.excludedApps
+        nanoSwitch?.settingsChanged()
         applyAppearanceAndDock()
         updateMenu()
     }

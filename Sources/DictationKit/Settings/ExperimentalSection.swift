@@ -17,6 +17,9 @@ struct ExperimentalSection: View {
             if settings.localCommandDecider {
                 LocalDeciderRow(check: checkDecider)
             }
+            SettingRow("Cohere Transcribe Nano for On-device", "Faster, worse on Chinese and mixed speech; no context words.") {
+                Toggle("Cohere Transcribe Nano for On-device", isOn: $settings.cohereNano)
+            }
         } header: {
             Label("Experimental", systemImage: "flask")
         }

@@ -30,7 +30,7 @@ final class LocalSpeechModel: ObservableObject {
     /// One per model, shared by every setup that names it.
     static func named(_ repo: String) -> LocalSpeechModel {
         if let model = models[repo] { return model }
-        let model = LocalSpeechModel(repo: repo)
+        let model = LocalSpeechModel(repo: repo, runtime: CohereNano.isNano(repo) ? CohereNanoRuntime() : MLXSpeechRuntime())
         models[repo] = model
         return model
     }
@@ -116,6 +116,7 @@ final class LocalSpeechModel: ObservableObject {
             break
         }
         try await prepare().value
+        let context = runtime.takesContext ? context : .none  // Cohere Nano takes none: no echo to catch
         let read = readSamples
         let samples = try await Task.detached(priority: .userInitiated) { try read(wav) }.value
         let maxTokens = Self.maxTokens(seconds: Double(samples.count) / 16_000)
@@ -141,6 +142,20 @@ final class LocalSpeechModel: ObservableObject {
     func unloadIfIdle() -> Task<Void, Never>? {
         guard state == .ready, preparing == nil,
               keep.shouldUnload(idle: now().timeIntervalSince(lastUsed), onBattery: onBattery()) else { return nil }
+        return unload()
+    }
+
+    /// Drops the model from memory now, if it's in memory (the next dictation loads it again).
+    /// For switching models (Settings › Experimental's Cohere Nano); `unloadIfIdle` for the rest.
+    @discardableResult
+    func unload() -> Task<Void, Never>? {
+        if let preparing {  // still downloading or loading: unloaded once that's done
+            return Task { @MainActor in
+                _ = try? await preparing.value
+                await self.unload()?.value
+            }
+        }
+        guard state == .ready else { return nil }
         idleTimer?.invalidate()
         idleTimer = nil
         state = .onDisk
@@ -218,6 +233,12 @@ protocol SpeechRuntime: AnyObject {
     /// `context`: the model's context prompt, "" for none.
     func transcribe(_ samples: [Float], maxTokens: Int, context: String) async throws -> String
     func unload() async
+    /// Whether it uses the context prompt (Qwen does; Cohere Nano takes none).
+    var takesContext: Bool { get }
+}
+
+extension SpeechRuntime {
+    var takesContext: Bool { true }
 }
 
 /// Qwen3-ASR through mlx-audio-swift: one model in memory, one transcription at a time.

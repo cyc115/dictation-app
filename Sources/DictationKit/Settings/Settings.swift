@@ -234,6 +234,9 @@ final class AppSettings: ObservableObject {
     @Setting("localCommandDecider", default: false) var localCommandDecider: Bool
     /// The model that decides commands now.
     var commandDecider: String { localCommandDecider ? LocalDecider.name : commandModel }
+    /// Experimental: the On-device setup hears you with Cohere Transcribe 2 Nano instead of Qwen3-ASR
+    /// 1.7B (`CohereNano`). Off by default.
+    @Setting("cohereNano", default: false) var cohereNano: Bool
 
     private static let setupKey = "transcriptionModel"  // the setup's id
     private static let excludedAppsKey = "excludedApps"
@@ -282,9 +285,13 @@ final class AppSettings: ObservableObject {
     }
 
     private let secrets: SecretStore
-    /// The on-device speech model a setup's `localModelID` names (`LocalSpeechModel.named`; tests
-    /// pass models that never download).
-    let localModel: @MainActor (String) -> LocalSpeechModel
+    /// The on-device speech model a repo names (`LocalSpeechModel.named`; tests pass models that
+    /// never download).
+    let localModelNamed: @MainActor (String) -> LocalSpeechModel
+
+    /// The on-device speech model for a setup's `localModelID`: Cohere Nano in place of the On-device
+    /// setup's Qwen when `cohereNano` is on, else the model it names.
+    @MainActor func localModel(_ id: String) -> LocalSpeechModel { localModelNamed(CohereNano.repo(for: id, on: cohereNano)) }
     static let openRouterAccount = "openrouter-api-key"
 
     var openRouterKey: String? { secrets.get(Self.openRouterAccount) }
@@ -339,7 +346,7 @@ final class AppSettings: ObservableObject {
          localModel: @escaping @MainActor (String) -> LocalSpeechModel = { LocalSpeechModel.named($0) }) {
         self.defaults = defaults
         self.secrets = secrets
-        self.localModel = localModel
+        localModelNamed = localModel
         self.customSetupsFile = customSetupsFile
         self.learned = learned
         setup = .onDevice

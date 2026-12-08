@@ -57,12 +57,13 @@ private struct LocalModelRow: View {
     @ObservedObject var model: LocalSpeechModel
 
     private var detail: String {
+        let (download, memory) = CohereNano.isNano(model.repo) ? (CohereNano.downloadSize, CohereNano.memorySize) : ("2.5 GB", "2.6 GB")
         switch model.state {
-        case .notDownloaded: return "The speech model, 2.5 GB from Hugging Face. Downloads now, or the first time you dictate."
+        case .notDownloaded: return "The speech model, \(download) from Hugging Face. Downloads now, or the first time you dictate."
         case .downloading(let fraction): return "Downloading the speech model from Hugging Face… \(Int(fraction * 100))%"
         case .failed(let message): return "Download or loading failed: \(message)"
         case .onDisk, .loading, .ready:
-            return "Downloaded. Stays in memory (2.6 GB) on power; on battery, until 30 minutes after you last dictate."
+            return "Downloaded. Stays in memory (\(memory)) on power; on battery, until 30 minutes after you last dictate."
         }
     }
 
