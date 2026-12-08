@@ -64,10 +64,11 @@ class PolishService {
     /// The polished text and which model gave it, or the raw text if polishing fails or runs out of
     /// time (you always get your words), and why.
     /// `by` is set when polish failed too (`failed`, with each model's failure), so History shows it.
+    /// A polish that translated (`PolishGuard`) gives your words, with its reason as the error.
     func polishReporting(_ text: String) async -> (text: String, error: String?, by: ModelAnswer?) {
         let (result, by) = await run(text)
         switch result {
-        case .success(let polished): return (polished, nil, by)
+        case .success(let polished): return (polished, by.failed == true ? PolishGuard.message : nil, by)
         case .failure(let error): return (text, error.localizedDescription, by)
         }
     }
@@ -127,10 +128,19 @@ class PolishService {
         } else {
             log.info("polish from \(backend.name) in \(took())")
         }
-        let cleaned = reply.trimmingCharacters(in: .whitespacesAndNewlines), all = failures.all
-        let by = ModelAnswer(main: backend.name, backup: backupAsked ? backup?.name : nil, byBackup: byBackup,
-                             failures: all.isEmpty ? nil : all)
-        return (.success(cleaned.isEmpty ? text : cleaned), by)
+        let cleaned = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        var by = ModelAnswer(main: backend.name, backup: backupAsked ? backup?.name : nil, byBackup: byBackup)
+        // A polish that translated your English (`PolishGuard`): your words, as if it returned nothing,
+        // but marked as given up so History says the raw text was pasted.
+        if PolishGuard.translatedEnglish(raw: text, polished: cleaned) {
+            let words = PolishGuard.keptWords(raw: text, polished: cleaned)
+            log.notice("polish from \(by.model) kept \(words.kept) of \(words.total) English words, the raw text is used")
+            failures.add(.init(model: by.model, message: PolishGuard.message))
+            by.failed = true
+        }
+        let all = failures.all
+        by.failures = all.isEmpty ? nil : all
+        return (.success(by.failed == true || cleaned.isEmpty ? text : cleaned), by)
     }
 }
 
