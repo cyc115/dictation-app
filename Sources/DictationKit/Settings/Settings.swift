@@ -311,13 +311,17 @@ final class AppSettings: ObservableObject {
     }
 
     /// 1.0.395's simpler Settings: these switches are always on, follow the mode, or joined Learn from
-    /// my edits (older migrations ran on every Mac this app is on, and are gone).
+    /// my edits. And "Mouse button for Enter" was an on/off switch beside the button (before 1.0.143,
+    /// still a public release); off is now the button set to None.
     private static func migrate(_ defaults: UserDefaults) {
         if defaults.bool(forKey: "judgeFixes") { defaults.set(true, forKey: "learnFromEdits") }
         for gone in ["commandMode", "experimentalBackupWhenSlow", "streamWhileSpeaking", "vocabularyEnabled", "judgeFixes",
                      "backupWhenSlow", "showDetailedAnalytics", "pasteWhereDictated", "localCommandDecider"] {
             defaults.removeObject(forKey: gone)
         }
+        guard let enabled = defaults.object(forKey: "mouseEnterEnabled") as? Bool else { return }
+        if !enabled { defaults.set(MouseButton.off.rawValue, forKey: "mouseEnterButton") }
+        defaults.removeObject(forKey: "mouseEnterEnabled")
     }
 
     private static func excludedApps(in defaults: UserDefaults) -> [ExcludedApp] {

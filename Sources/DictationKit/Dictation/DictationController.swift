@@ -29,9 +29,11 @@ final class DictationController {
     lazy var makeEngine: (DictationSetup) -> DictationEngine? = { [unowned self] in self.appEngine(for: $0) }
     /// The polish for a dictation with `setup`, told this vocabulary's terms.
     lazy var makePolish: (DictationSetup, Vocabulary) -> PolishService = { [unowned self] setup, vocabulary in
-        setup.polishService(apiKey: self.settings.openRouterKey, vocabulary: vocabulary, onDevice: self.onDevicePolish(instructions:wrap:))
+        setup.polishService(apiKey: self.settings.openRouterKey, vocabulary: vocabulary, onDevice: self.onDevicePolish(instructions:wrap:),
+                            session: self.polishSession)
     }
-    /// The mic a dictation with this preferred UID records from (tests fake it).
+    /// What cloud polish is called through (tests stub it).
+    var polishSession: URLSession = .shared
     /// The mics for a dictation, from the Microphone setting and whether Intelligent mic selection is
     /// on: `AudioDevices.pick`, once per start (tests swap it).
     var pickMics: (String, Bool) -> MicPick? = { AudioDevices.pick(preferredUID: $0, backups: $1) }

@@ -393,11 +393,14 @@ struct DictationSetup: Codable, Hashable, Identifiable {
     static func currentID(_ id: String) -> String { replaced[id] ?? id }
 
     /// What polishes a dictation, with the backup and deadline when it's the cloud model; both told
-    /// the vocabulary's terms.
-    func polishService(apiKey: String?, vocabulary: Vocabulary, onDevice: (String, Bool) -> PolishBackend) -> PolishService {
-        let main = polishBackend(apiKey: apiKey, vocabulary: vocabulary, onDevice: onDevice)
+    /// the vocabulary's terms. `session`: what the cloud models are called through (tests stub it).
+    func polishService(apiKey: String?, vocabulary: Vocabulary, onDevice: (String, Bool) -> PolishBackend,
+                       session: URLSession = .shared) -> PolishService {
+        let main = polishBackend(apiKey: apiKey, vocabulary: vocabulary, onDevice: onDevice, session: session)
         guard let key = cloudKey(apiKey) else { return PolishService(backend: main) }
-        let backup = polishBackup.flatMap { Self.polishBackend(spec: $0, apiKey: key, instructions: instructions(vocabulary), wrap: wrap) }
+        let backup = polishBackup.flatMap {
+            Self.polishBackend(spec: $0, apiKey: key, instructions: instructions(vocabulary), wrap: wrap, session: session)
+        }
         return PolishService(backend: main, backup: backup, backupAfter: polishBackupWait, deadline: polishDeadline)
     }
 
