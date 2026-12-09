@@ -136,6 +136,26 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertEqual(idle, 1)
     }
 
+    /// No internet: an Online dictation is heard and polished by Offline, and History says Offline.
+    func testWithoutInternetHistoryRecordsTheModeUsed() {
+        let controller = makeController()
+        var asked: [String] = []
+        controller.makeEngine = { [unowned self] setup in asked.append(setup.id); return engine }
+        settings.setOpenRouterKey("sk-or-v1-test")
+        settings.setup = .cloudFlash
+        settings.networkAvailable = false
+        controller.start()
+        controller.stop()
+        waitUntil { !controller.isBusy }
+        settings.networkAvailable = true
+        controller.start()
+        controller.stop()
+        waitUntil { !controller.isBusy }
+        XCTAssertEqual(asked, ["on-device", "cloud-flash"])
+        XCTAssertEqual(history.entries.map(\.setup), ["cloud-flash", "on-device"], "newest first")
+        XCTAssertEqual(settings.setup.id, "cloud-flash", "the choice stays")
+    }
+
     /// History is written (the whole file) once the text is in front of you, so saving it adds
     /// nothing to your wait.
     func testHistoryIsRecordedAfterThePaste() {

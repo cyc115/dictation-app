@@ -25,6 +25,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var polishItem: NSMenuItem!
     private var hintItem: NSMenuItem!
+    /// "Online — using Offline (no internet)", only while that's so.
+    private var fallbackItem: NSMenuItem!
     private var updateItem: NSMenuItem!
     private var hotkey: HotkeyManager?
     private let overlay = OverlayWindow()
@@ -38,8 +40,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         settings: settings, overlay: overlay, injector: injector, history: services.history, insights: services.insights,
         archive: services.archive, muter: muter, commandMode: services.commands, vocabulary: services.vocabulary)
     private let relaunch = AppRelaunch()
-    /// Settings › Experimental › On-device speech: frees the speech models a new choice doesn't use.
-    private var nanoSwitch: OnDeviceSpeechSwitch?
+    /// Keeps loaded only the on-device speech models the mode in use needs (none for Online).
+    private var modelKeeper: LocalModelKeeper?
     private var bundleWatcher: BundleWatcher?
     private lazy var exclusion = ExclusionWatcher(excluded: settings.excludedApps)
     /// `DictationApp settings set …` from a script.
@@ -49,7 +51,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// the first dictation is then as quick as the rest. Never downloads here, and waits a few
     /// seconds so launch itself isn't slowed.
     private func preloadLocalModel() {
-        guard let id = settings.setup.localModelID else { return }
+        guard let id = settings.effectiveSetup.localModelID else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             for model in [self.settings.localModel(id)] + (self.settings.routeModel(id).map { [$0] } ?? []) {
                 if model.isDownloaded && !model.onBattery() { model.prepare() }
@@ -69,7 +71,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         overlay.onConfirm = { [weak self] in self?.dictation.stop() }
         dictation.onDictatingChanged = { [weak self] in self?.updateStatusIcon() }
         dictation.onIdle = { [weak self] in
-            self?.nanoSwitch?.settingsChanged()  // a switch made mid-dictation
+            self?.modelKeeper?.update()  // a switch made mid-dictation
             self?.relaunch.relaunchIfIdle()
             self?.services.updates.relaunchIfIdle()
             self?.services.intake.scheduleAfterIdle()
@@ -79,7 +81,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // go ahead once it pauses, ends or closes.
         dictation.onDictationStart = { [weak self] in self?.services.readAloud.dictationStarted() }
         services.readAloud.onIdle = { [weak self] in self?.relaunch.relaunchIfIdle(); self?.services.updates.relaunchIfIdle() }
-        nanoSwitch = OnDeviceSpeechSwitch(settings: settings, isBusy: { [weak self] in self?.dictation.isBusy ?? false })
+        modelKeeper = LocalModelKeeper(settings: settings, isBusy: { [weak self] in self?.dictation.isBusy ?? false })
+        // No internet: modes that need it dictate with Offline until it's back.
+        services.network.onChange = { [weak self] in self?.modelKeeper?.update(); self?.updateMenu() }
+        services.network.start()
         settings.onChange = { [weak self] in self?.settingsChanged() }
         settingsCommands = SettingsCommand.observe(settings)
         exclusion.onChange = { [weak self] in self?.updateStatusIcon(); self?.updateMenu() }
@@ -124,6 +129,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         hintItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         hintItem.isEnabled = false
         menu.addItem(hintItem)
+        fallbackItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        fallbackItem.isEnabled = false
+        menu.addItem(fallbackItem)
         menu.addItem(.separator())
         polishItem = NSMenuItem(title: "AI polish", action: #selector(togglePolish), keyEquivalent: "")
         polishItem.target = self
@@ -150,6 +158,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateMenu() {
         hintItem.title = exclusion.pausedFor.map { "Paused while \($0.name) is in front" } ?? settings.hint
+        fallbackItem.title = settings.fallbackStatus ?? ""
+        fallbackItem.isHidden = settings.fallbackStatus == nil
         polishItem.state = settings.polishEnabled ? .on : .off
         updateItem.title = services.updates.available.map { "Install Update \($0)…" } ?? "Check for Updates…"
         updateItem.isHidden = !services.updates.isAvailable
@@ -171,7 +181,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             applyShortcuts(to: hotkey)
         }
         exclusion.excluded = settings.excludedApps
-        nanoSwitch?.settingsChanged()
+        modelKeeper?.update()
         applyAppearanceAndDock()
         updateMenu()
     }

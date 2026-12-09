@@ -89,7 +89,7 @@ final class ReadmeFrames: XCTestCase {
             try XCTUnwrap(png).write(to: out.appendingPathComponent(name))
             frames.append(["file": name, "ms": ms, "caption": caption])
         }
-        try frame(1400, caption: "Pick On-device: 2.5 GB, once")
+        try frame(1400, caption: "Pick Offline: 2.5 GB, once")
         model.prepare()
         waitUntil { runtime.report != nil }
         for step in 0...24 {

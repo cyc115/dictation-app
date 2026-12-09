@@ -222,11 +222,11 @@ def scene_commands(directory: Path) -> None:
 
 
 def scene_on_device(directory: Path) -> None:
-    """Settings › Speech model: picking On-device downloads the model, with progress, then it's ready."""
+    """Settings › Speech model: picking Offline downloads the model, with progress, then it's ready."""
     folder, index = frames(directory, "on-device")
     W, H = 2000, 900
     base = background(W, H)
-    title(base, "On-device: download once, your dictations stay on your Mac", (80, 60))
+    title(base, "Offline: download once, your dictations stay on your Mac", (80, 60))
     images, durations = [], []
     for f in index:
         panel = Image.open(folder / f["file"]).convert("RGBA").crop((0, 0, 1280, 418))

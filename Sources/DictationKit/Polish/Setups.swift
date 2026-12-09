@@ -199,8 +199,9 @@ struct SetupError: LocalizedError, Equatable {
 
 // MARK: - Setups
 
-/// One choice in Settings → Model: which model hears you, which polishes, and with what prompt.
-/// The built-in ones are below; more can be added in `customFile` to try other combinations.
+/// One mode in Settings → Model: which model hears you (speech) plus which polishes it, and with
+/// what prompt. The built-in modes are below, one JSON entry each (Online, Max Speed, Offline); more
+/// can be added in `customFile` to try other combinations.
 ///
 /// Models are named as in bench/: speech "local:<Hugging Face id>" (on this Mac), "apple[:<locale>]"
 /// (Apple Speech) or "openrouter:<id>"; polish "apple" or "openrouter:<id>[@Provider]" (`@Groq` pins
@@ -281,7 +282,7 @@ struct DictationSetup: Codable, Hashable, Identifiable {
     var backupHelp: String? {
         guard let backup else { return nil }
         let name = Self.builtIns.first { $0.openRouterID == backup }?.title ?? "a faster model from another host"
-        return "If \(title) hasn't answered in \(Int(backupWait)) seconds, \(name) is asked too and the first "
+        return "If the speech model hasn't answered in \(Int(backupWait)) seconds, \(name) is asked too and the first "
             + "answer is used. After a slow answer, both are asked at once for 5 minutes."
             + (backupNote.map { " " + $0 } ?? "")
     }
@@ -344,27 +345,43 @@ struct DictationSetup: Codable, Hashable, Identifiable {
 
     // MARK: Built-in setups
 
-    /// The setups the app ships with, in menu order. Same format as `customFile`, and read by
-    /// bench/suite.py polish for `-m setup:<id>`; ids are stored in settings, so keep them stable.
+    /// The modes the app ships with, in menu order: Online, Max Speed, Offline. Same format as
+    /// `customFile`, and read by bench/suite.py polish for `-m setup:<id>`; ids are stored in settings
+    /// and History, so keep them stable (Online is "cloud-flash", Offline "on-device").
+    /// Max Speed: Nano on this Mac 0.23 s p50 vs cloud speech 0.62 s; cloud polish 0.22 s vs Apple 0.99 s.
     static let builtInJSON = """
         [
-          {"id": "on-device", "title": "On-device",
-           "summary": "Runs on this Mac: your dictations stay on it; only command mode can send what you say online. Hears English and Chinese, mixed too. Text in about a second.",
-           "speech": "local:mlx-community/Qwen3-ASR-1.7B-8bit", "polish": "apple", "prompt": "v3", "wrap": true},
-          {"id": "cloud-flash", "title": "Cloud Flash",
-           "summary": "Fastest cloud model — text in about half a second. Handles English mixed into Chinese. Audio is sent to the cloud when you stop.",
+          {"id": "cloud-flash", "title": "Online",
+           "summary": "Lowest memory and battery use; needs internet. Audio goes to the cloud when you stop.",
            "speech": "openrouter:qwen/qwen3-asr-1.7b@PrimeIntellect",
            "backup": "mistralai/voxtral-mini-transcribe", "backupWait": 2,
            "backupNote": "Voxtral Mini (Mistral) gets more technical terms wrong.",
            "polish": "openrouter:deepseek/deepseek-v4.1-flash@Together,DeepInfra",
            "polishBackup": "openrouter:deepseek/deepseek-v4.1-flash@DeepInfra,Together", "polishBackupWait": 0.8,
-           "prompt": "v7", "wrap": true}
+           "prompt": "v7", "wrap": true},
+          {"id": "max-speed", "title": "Max Speed",
+           "summary": "Fastest: speech on this Mac, cleanup in the cloud; needs internet. Weaker on Chinese.",
+           "speech": "local:mlx-community/cohere-transcribe-2.0-nano-8bit",
+           "polish": "openrouter:deepseek/deepseek-v4.1-flash@Together,DeepInfra",
+           "polishBackup": "openrouter:deepseek/deepseek-v4.1-flash@DeepInfra,Together", "polishBackupWait": 0.8,
+           "prompt": "v7", "wrap": true},
+          {"id": "on-device", "title": "Offline",
+           "summary": "Everything stays on this Mac; works without internet. Only command mode goes online.",
+           "speech": "local:mlx-community/Qwen3-ASR-1.7B-8bit", "polish": "apple", "prompt": "v3", "wrap": true}
         ]
         """
 
     static let builtIns: [DictationSetup] = try! JSONFile.decoder.decode([DictationSetup].self, from: Data(builtInJSON.utf8))
-    static let onDevice = builtIns[0]
-    static let cloudFlash = builtIns[1]
+    /// Offline: what dictations fall back to without internet (`AppSettings.effectiveSetup`).
+    static let onDevice = builtIn("on-device")
+    /// Online.
+    static let cloudFlash = builtIn("cloud-flash")
+    static let maxSpeed = builtIn("max-speed")
+    private static func builtIn(_ id: String) -> DictationSetup { builtIns.first { $0.id == id }! }
+
+    /// Needs the internet to work as chosen: cloud speech or cloud polish. Without it, dictations use
+    /// Offline (`AppSettings.effectiveSetup`).
+    var needsNetwork: Bool { usesCloud }
 
     /// Built-in ids that are gone, and the setup that took their place (a saved choice moves there).
     /// "Cloud Flash + DeepSeek" became Cloud Flash when DeepSeek beat gpt-oss on the hard polish

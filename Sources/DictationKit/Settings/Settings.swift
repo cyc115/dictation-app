@@ -245,6 +245,20 @@ final class AppSettings: ObservableObject {
     @Published var setup: DictationSetup {
         didSet { defaults.set(setup.id, forKey: Self.setupKey); onChange?() }
     }
+    /// Whether the internet is there (`NetworkWatch`; not saved). Without it, a mode that needs it
+    /// falls back to Offline (`effectiveSetup`).
+    @Published var networkAvailable = true
+    /// The mode dictations use: the chosen one (`setup`), or Offline while the chosen one needs the
+    /// internet and there's none. The choice itself stays as it is.
+    var effectiveSetup: DictationSetup {
+        guard setup.needsNetwork, !networkAvailable else { return setup }
+        return setups.first { $0.id == DictationSetup.onDevice.id } ?? .onDevice
+    }
+    /// "Online — using Offline (no internet)" while the fallback is in use; nil otherwise.
+    var fallbackStatus: String? {
+        let using = effectiveSetup
+        return using.id == setup.id ? nil : "\(setup.title) — using \(using.title) (no internet)"
+    }
     /// The built-in setups, then the valid ones in `customSetupsFile`, each with its active learned
     /// prompt (`learned`) applied.
     @Published private(set) var setups: [DictationSetup] = DictationSetup.builtIns

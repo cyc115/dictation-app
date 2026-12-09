@@ -49,6 +49,10 @@ they're under `candidates` in `vocabulary.json`.
 
 ## Hammerspoon: everything on this Mac when offline
 
+The app now does the first half itself: without internet, a mode that needs it dictates with
+Offline until it's back (README › Usage), so the `setup` lines below are no longer needed; only
+`localCommandDecider` is. The original script:
+
 With no internet (airplane mode, Wi-Fi off), switch to the On-device setup (speech and polish) and
 have commands decided on this Mac; back online, put back what was chosen before. Battery or AC
 doesn't matter. The working version is `~/.hammerspoon/dictation_power.lua` (chezmoi, with

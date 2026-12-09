@@ -8,7 +8,8 @@ struct SpeechModelSection: View {
 
     var body: some View {
         Section {
-            SettingRow("Model", settings.setup.summary + (settings.setupsError.map { "\n⚠︎ " + $0 } ?? "")) {
+            SettingRow("Model", (settings.fallbackStatus.map { "⚠︎ " + $0 + ".\n" } ?? "") + settings.setup.summary
+                       + (settings.setupsError.map { "\n⚠︎ " + $0 } ?? "")) {
                 Picker("Model", selection: Binding(
                     get: { settings.setup },
                     set: { setup in

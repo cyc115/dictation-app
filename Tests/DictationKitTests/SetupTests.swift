@@ -11,7 +11,7 @@ final class SetupTests: XCTestCase {
     }
 
     func testBuiltInsUseTheirPromptsWithTags() {
-        XCTAssertEqual(DictationSetup.builtIns.map(\.id), ["on-device", "cloud-flash"])
+        XCTAssertEqual(DictationSetup.builtIns.map(\.id), ["cloud-flash", "max-speed", "on-device"], "stored ids kept")
         for setup in DictationSetup.builtIns {
             XCTAssertEqual(setup.prompt, setup.polishesOnDevice ? "v3" : "v7", "\(setup.id): v7 is learned for cloud models")
             XCTAssertTrue(setup.wrap, setup.id)
@@ -228,7 +228,7 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(DictationSetup.cloudFlash.speechRoute, SpeechRoute(id: "qwen/qwen3-asr-1.7b", hosts: "PrimeIntellect"))
         XCTAssertEqual(DictationSetup.cloudFlash.speechRoute?.name, "qwen/qwen3-asr-1.7b@PrimeIntellect")
         XCTAssertEqual(DictationSetup.cloudFlash.backup, "mistralai/voxtral-mini-transcribe")
-        XCTAssertEqual(DictationSetup.cloudFlash.backupHelp, "If Cloud Flash hasn't answered in 2 seconds, a faster model "
+        XCTAssertEqual(DictationSetup.cloudFlash.backupHelp, "If the speech model hasn't answered in 2 seconds, a faster model "
             + "from another host is asked too and the first answer is used. After a slow answer, both are asked at once "
             + "for 5 minutes. Voxtral Mini (Mistral) gets more technical terms wrong.")
     }
@@ -240,7 +240,7 @@ final class SetupTests: XCTestCase {
     }
 
     func testCapabilities() {
-        XCTAssertEqual(DictationSetup.builtIns.map(\.title), ["On-device", "Cloud Flash"])
+        XCTAssertEqual(DictationSetup.builtIns.map(\.title), ["Online", "Max Speed", "Offline"])
     }
 
     func testModelSpecParsesAndPrintsEveryForm() {

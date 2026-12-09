@@ -36,7 +36,7 @@ final class SettingsCommandTests: XCTestCase {
         let s = makeSettings(self)
         XCTAssertEqual(run(settings: s), 0)
         let setup = out.first { $0.hasPrefix("setup ") }
-        XCTAssertEqual(setup?.contains("on-device  [on-device | cloud-flash]"), true, setup ?? "")
+        XCTAssertEqual(setup?.contains("on-device  [cloud-flash | max-speed | on-device]"), true, setup ?? "")
         XCTAssertTrue(out.contains { $0.hasPrefix("aiPolishEnabled ") && $0.contains("off  [on | off]") })
         XCTAssertEqual(notified, 0)
     }
@@ -49,7 +49,7 @@ final class SettingsCommandTests: XCTestCase {
         XCTAssertEqual(polish["value"] as? Bool, false, "on/off settings are JSON booleans")
         let setup = try XCTUnwrap(rows.first { $0["name"] as? String == "setup" })
         XCTAssertEqual(setup["value"] as? String, "on-device")
-        XCTAssertEqual(setup["choices"] as? [String], ["on-device", "cloud-flash"])
+        XCTAssertEqual(setup["choices"] as? [String], ["cloud-flash", "max-speed", "on-device"])
     }
 
     func testSetSetupSavesNotifiesAndPrints() {

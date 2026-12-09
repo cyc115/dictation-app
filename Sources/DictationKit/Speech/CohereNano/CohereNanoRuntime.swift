@@ -2,15 +2,15 @@ import Foundation
 import HuggingFace
 import MLX
 
-/// Cohere Transcribe 2 Nano (450M, Apache 2.0), for Settings › Experimental › On-device speech
-/// (`OnDeviceSpeech`: Nano only, or Auto route). About as fast as Python mlx-audio (0.09 s typical
-/// on the bench's clips, M1 Max) in a quarter of Qwen's memory (0.6 GB), but worse on Chinese and
-/// mixed speech, and it takes no context words.
-/// To remove it all: delete this folder and `CohereNanoTests.swift`, then the lines that name
-/// `CohereNano`, `OnDeviceSpeech`, `onDeviceSpeech`, `routeTo` or `routedFrom` (the setting, its
-/// migration, `AppSettings.localModel`/`routeModel`, the Experimental picker, `LocalSpeechModel.named`,
-/// `LocalEngine`, `LocalModelRow`'s sizes and second row, `AppDelegate`'s switch, `ModelAnswer` and
-/// `RecordingInfo` and the hover card's note) and the MLXNN product in Package.swift.
+/// Cohere Transcribe 2 Nano (450M, Apache 2.0): the Max Speed mode's speech model, and Offline's
+/// with Settings › Experimental › On-device speech (`OnDeviceSpeech`: Nano only, or Auto route).
+/// About as fast as Python mlx-audio (0.09 s typical on the bench's clips, M1 Max) in a quarter of
+/// Qwen's memory (0.6 GB), but worse on Chinese and mixed speech, and it takes no context words.
+/// To remove the Experimental choice: `OnDeviceSpeech.swift`, then the lines that name
+/// `OnDeviceSpeech`, `onDeviceSpeech`, `routeTo`, `routeModel` or `routedFrom` (the setting, its
+/// migration, `AppSettings.localModel`/`routeModel`, the Experimental picker, `LocalEngine`,
+/// `LocalModelRow`'s second row, `LocalModelKeeper.wanted`, `ModelAnswer` and `RecordingInfo` and
+/// the hover card's note). Nano itself also needs the Max Speed entry in `builtInJSON` gone.
 enum CohereNano {
     static let repo = "mlx-community/cohere-transcribe-2.0-nano-8bit"
 

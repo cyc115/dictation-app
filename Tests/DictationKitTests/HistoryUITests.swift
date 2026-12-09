@@ -267,7 +267,7 @@ final class CorrectionsUITests: XCTestCase {
         let hosted = host(CorrectionsView(store: store, editing: id), size: NSSize(width: 760, height: 480))
 
         XCTAssertEqual(hosted.elements(id: "corrections.card").count, 1, "only corrected dictations")
-        XCTAssertTrue(hosted.allText.contains("Cloud Flash · prompt v3"), hosted.allText)
+        XCTAssertTrue(hosted.allText.contains("Online · prompt v3"), hosted.allText)
         XCTAssertTrue(hosted.allText.contains("Before polish"))
         let editor = try XCTUnwrap(hosted.element(id: "corrections.wanted"))
         hosted.click(editor)

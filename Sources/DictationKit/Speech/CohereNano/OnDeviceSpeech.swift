@@ -33,39 +33,6 @@ enum OnDeviceSpeech: String, CaseIterable, SettingValue {
     func models(for id: String) -> [String] { [first(for: id)] + (route(for: id).map { [$0] } ?? []) }
 }
 
-/// When the choice changes (in Settings or `DictationApp settings set onDeviceSpeech …`), drops
-/// from memory the models the new choice doesn't use and gets its own ready (the first time Nano is
-/// downloaded, with the Speech model row's progress). Only while the On-device setup is in use,
-/// except that a choice without Nano always frees Nano. Mid-dictation it waits until the dictation
-/// is done (that dictation keeps the models it started with), then acts.
-@MainActor
-final class OnDeviceSpeechSwitch {
-    private let settings: AppSettings
-    private var was: OnDeviceSpeech
-    /// A dictation is under way (recording or transcribing).
-    private let isBusy: () -> Bool
-
-    init(settings: AppSettings, isBusy: @escaping () -> Bool = { false }) {
-        self.settings = settings
-        self.isBusy = isBusy
-        was = settings.onDeviceSpeech
-    }
-
-    /// Call after any settings change, and when a dictation is done; acts only when the choice
-    /// changed since it last acted.
-    func settingsChanged() {
-        let now = settings.onDeviceSpeech
-        guard now != was, !isBusy(), let id = DictationSetup.onDevice.localModelID else { return }
-        let old = was.models(for: id), new = now.models(for: id)
-        was = now
-        let inUse = settings.setup.localModelID == id
-        for repo in old where !new.contains(repo) && (inUse || CohereNano.isNano(repo)) {
-            settings.localModelNamed(repo).unload()
-        }
-        if inUse { for repo in new { settings.localModelNamed(repo).prepare() } }
-    }
-}
-
 /// Auto route: Nano hears the dictation; if its text has a Chinese character (`PolishGuard.hasCJK`),
 /// Qwen transcribes the same recording again, with the context words, and its text is used.
 /// Measured on 150 kept dictations: about a quarter go on to Qwen; Chinese and mixed come out at

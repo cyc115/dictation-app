@@ -134,13 +134,13 @@ final class CohereNanoTests: XCTestCase {
 
     func testTurningOnUnloadsQwenAndGetsNanoReady() async throws {
         let settings = settingsWithModels()
-        let switcher = OnDeviceSpeechSwitch(settings: settings)
+        let switcher = LocalModelKeeper(settings: settings)
         let qwenModel = settings.localModelNamed(qwen)
         try await qwenModel.prepare().value
         XCTAssertEqual(qwenModel.state, .ready)
 
         settings.onDeviceSpeech = .nano
-        switcher.settingsChanged()
+        switcher.update()
         XCTAssertEqual(qwenModel.state, .onDisk, "Qwen's 2.6 GB given back")
         let nano = settings.localModelNamed(CohereNano.repo)
         try await nano.prepare().value  // joins what the switch started
@@ -148,11 +148,11 @@ final class CohereNanoTests: XCTestCase {
         XCTAssertEqual(nano.state, .ready)
         XCTAssertEqual(runtimes[qwen]?.log, ["load", "unload"])
 
-        switcher.settingsChanged()  // another setting changed: nothing happens
+        switcher.update()  // another setting changed: nothing happens
         XCTAssertEqual(nano.state, .ready)
 
         settings.onDeviceSpeech = .qwen
-        switcher.settingsChanged()
+        switcher.update()
         XCTAssertEqual(nano.state, .onDisk, "Nano unloaded when switched back")
         try await qwenModel.prepare().value
         XCTAssertEqual(qwenModel.state, .ready, "and Qwen loaded again")
@@ -162,44 +162,38 @@ final class CohereNanoTests: XCTestCase {
 
     func testAutoKeepsBothReadyAndLeavingItFreesTheOneNotUsed() async throws {
         let settings = settingsWithModels()
-        let switcher = OnDeviceSpeechSwitch(settings: settings)
+        let switcher = LocalModelKeeper(settings: settings)
         let qwenModel = settings.localModelNamed(qwen), nano = settings.localModelNamed(CohereNano.repo)
         try await qwenModel.prepare().value
 
         settings.onDeviceSpeech = .auto
-        switcher.settingsChanged()
+        switcher.update()
         try await nano.prepare().value
         try await qwenModel.prepare().value
         XCTAssertEqual([nano.state, qwenModel.state], [.ready, .ready], "both loaded and warm")
         XCTAssertEqual(runtimes[qwen]?.log, ["load"], "Qwen kept, not reloaded")
 
         settings.onDeviceSpeech = .nano
-        switcher.settingsChanged()
+        switcher.update()
         XCTAssertEqual([nano.state, qwenModel.state], [.ready, .onDisk], "Nano only: Qwen freed")
 
         settings.onDeviceSpeech = .auto
-        switcher.settingsChanged()
+        switcher.update()
         try await qwenModel.prepare().value
         settings.onDeviceSpeech = .qwen
-        switcher.settingsChanged()
+        switcher.update()
         XCTAssertEqual([nano.state, qwenModel.state], [.onDisk, .ready], "Qwen only: Nano freed")
     }
 
-    func testOnACloudSetupOnlyNanoIsFreed() async throws {
+    func testOnACloudSetupTheChoiceLoadsNothing() async throws {
         let settings = settingsWithModels()
-        settings.setup = try XCTUnwrap(settings.setups.first { $0.localModelID == nil })
-        let switcher = OnDeviceSpeechSwitch(settings: settings)
-        let qwenModel = settings.localModelNamed(qwen)
-        try await qwenModel.prepare().value
-        settings.onDeviceSpeech = .nano
-        switcher.settingsChanged()
-        XCTAssertEqual(qwenModel.state, .ready, "not the setup in use: left as it was")
-        let nano = settings.localModelNamed(CohereNano.repo)
-        XCTAssertEqual(nano.state, .notDownloaded, "nothing downloaded for a setup not in use")
-        try await nano.prepare().value
-        settings.onDeviceSpeech = .qwen
-        switcher.settingsChanged()
-        XCTAssertEqual(nano.state, .onDisk, "a choice without Nano always frees it")
+        settings.setup = .cloudFlash
+        let switcher = LocalModelKeeper(settings: settings)
+        settings.onDeviceSpeech = .auto
+        switcher.update()
+        XCTAssertEqual(settings.localModelNamed(CohereNano.repo).state, .notDownloaded, "nothing downloaded for a mode not in use")
+        XCTAssertEqual(settings.localModelNamed(qwen).state, .onDisk)
+        XCTAssertNil(runtimes[qwen]?.log.first)
     }
 
     /// Waits (briefly) until the model is downloading.
@@ -241,14 +235,14 @@ final class CohereNanoTests: XCTestCase {
     func testASwitchMidDictationWaitsUntilItsDone() async throws {
         let settings = settingsWithModels()
         var busy = true
-        let switcher = OnDeviceSpeechSwitch(settings: settings, isBusy: { busy })
+        let switcher = LocalModelKeeper(settings: settings, isBusy: { busy })
         let qwenModel = settings.localModelNamed(qwen)
         try await qwenModel.prepare().value
         settings.onDeviceSpeech = .nano
-        switcher.settingsChanged()
+        switcher.update()
         XCTAssertEqual(qwenModel.state, .ready, "the dictation keeps Qwen")
         busy = false
-        switcher.settingsChanged()  // the dictation is done (onIdle)
+        switcher.update()  // the dictation is done (onIdle)
         XCTAssertEqual(qwenModel.state, .onDisk)
         try await settings.localModelNamed(CohereNano.repo).prepare().value
         XCTAssertEqual(settings.localModelNamed(CohereNano.repo).state, .ready)

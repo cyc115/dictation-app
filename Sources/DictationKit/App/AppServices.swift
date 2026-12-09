@@ -25,10 +25,13 @@ final class AppServices {
     let editWatcher: EditWatcher
     /// "read this" and "replay last reading", and the readings they keep (`readAloud.store`).
     let readAloud: ReadAloud
+    /// Whether the internet is there: modes that need it fall back to Offline without it.
+    let network: NetworkWatch
 
     init(settings: AppSettings, history: HistoryStore, insights: Insights, archive: RecordingArchive,
          commands: CommandMode, vocabulary: VocabularyStore, editStats: EditWatchStats, readAloud: ReadAloud,
-         updates: Updates = Updates(backend: nil), general: [GeneralCase] = GeneralCase.app ?? [],
+         updates: Updates = Updates(backend: nil), network: NetworkPathSource = FixedNetworkPath(),
+         general: [GeneralCase] = GeneralCase.app ?? [],
          judge: @escaping (AppSettings) -> FixJudgeBackend? = { _ in nil },
          suggestionCloud: @escaping CorrectionSuggester.Cloud = CorrectionSuggester.cloud) {
         self.settings = settings
@@ -40,6 +43,7 @@ final class AppServices {
         self.commands = commands
         commands.isOn = { [weak settings] in settings?.isOn($0) ?? $0.defaultOn }
         self.readAloud = readAloud
+        self.network = NetworkWatch(settings: settings, source: network)
         commands.system.merge(SystemCommands.readAloud(readAloud)) { _, new in new }
         intake = VocabularyIntake(history: history, vocabulary: vocabulary, settings: settings)
         intake.judgeBackend = { [weak settings] in settings.flatMap(judge) }
@@ -65,6 +69,6 @@ final class AppServices {
         let readAloud = ReadAloud.live(store: ReadingStore(), settings: settings)
         return AppServices(settings: settings, history: history, insights: Insights(),
                            archive: RecordingArchive(), commands: CommandMode(history: history), vocabulary: VocabularyStore(),
-                           editStats: EditWatchStats(), readAloud: readAloud, updates: .live(), judge: { FixJudge.backend(settings: $0) })
+                           editStats: EditWatchStats(), readAloud: readAloud, updates: .live(), network: SystemNetworkPath(), judge: { FixJudge.backend(settings: $0) })
     }
 }

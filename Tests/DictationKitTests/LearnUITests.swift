@@ -144,7 +144,7 @@ final class LearnUITests: XCTestCase {
         XCTAssertTrue(hosted.allText.contains("Terms you use: Claude (never Cloud), Codex. LENS:both"), "the new prompt's added line")
         XCTAssertFalse(hosted.allText.contains("Output only the cleaned transcript."), "only the hunk, not the whole prompt")
         XCTAssertEqual(hosted.element(id: "learn.score.mine")?.value, "100%")
-        XCTAssertEqual(hosted.element(id: "learn.score.mine")?.label, "100, %, +17, Your corrections · Cloud Flash", "from 83 (one word in six wrong)")
+        XCTAssertEqual(hosted.element(id: "learn.score.mine")?.label, "100, %, +17, Your corrections · Online", "from 83 (one word in six wrong)")
         XCTAssertEqual(hosted.element(id: "learn.score.general")?.label, "100, %, held, General test set · guard")
         XCTAssertEqual(hosted.element(id: "learn.status")?.value, "v8: 10 of 10 corrections now within 15% of what you wanted (v7: 0). General set held at 100%.")
         XCTAssertEqual(hosted.elements(id: "corrections.fit").count, hosted.elements(id: "corrections.card").count, "every card on screen")
@@ -168,7 +168,7 @@ final class LearnUITests: XCTestCase {
         XCTAssertNil(fx.controller.result)
         XCTAssertEqual(fx.controller.gate, .allLearned(count: 10), "nothing left to learn")
         hosted.settle()
-        XCTAssertEqual(hosted.element(id: "learn.status")?.value, "Cloud Flash now polishes with prompt v8. Older versions are in Settings › Model.")
+        XCTAssertEqual(hosted.element(id: "learn.status")?.value, "Online now polishes with prompt v8. Older versions are in Settings › Model.")
         XCTAssertEqual(hosted.element(id: "learn.score.mine")?.value, "100%", "the kept version's scores stay on the rings")
         XCTAssertEqual(hosted.elements(id: "corrections.fit").count, hosted.elements(id: "corrections.card").count, "fits now come from the kept version")
         XCTAssertEqual(fx.controller.fit(for: fx.history.corrections[0].id)?.to, "v8")
@@ -266,8 +266,8 @@ final class LearnUITests: XCTestCase {
         fx.store.activate("v8", for: "on-device")
         waitUntil { fx.settings.setup.prompt == "v8" }
         hosted.settle()
-        XCTAssertTrue(hosted.allText.contains("v8 · 74% on Cloud Flash · from v7 · Oct 13"), hosted.allText)
-        for part in ["with Cloud Flash", "65% → 74%", "not measured"] {
+        XCTAssertTrue(hosted.allText.contains("v8 · 74% on Online · from v7 · Oct 13"), hosted.allText)
+        for part in ["with Online", "65% → 74%", "not measured"] {
             XCTAssertTrue(hosted.allText.contains(part), "\(part): \(hosted.allText)")
         }
         XCTAssertEqual(fx.store.active["cloud-flash"], "v8", "Cloud Flash keeps its own choice")

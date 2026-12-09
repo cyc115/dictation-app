@@ -31,15 +31,15 @@ command isn't misheard; press it twice to just press Return.
 
 ![Command mode: "声音小一点" runs volume −10; "open the pod bay doors" fits no command, so nothing runs](docs/images/commands.gif)
 
-### On-device: your dictations stay on your Mac
+### Offline: your dictations stay on your Mac
 
-The *On-device* setup runs Qwen3-ASR on your Mac's GPU: text about a second after you stop, no
+The *Offline* mode runs Qwen3-ASR on your Mac's GPU: text about a second after you stop, no
 network stalls, English, Chinese and both mixed. The model (2.5 GB) downloads once from Hugging
 Face, with progress in Settings. Nothing you dictate is sent anywhere; the one thing that can send
-what you say is command mode ([Privacy](#privacy)). Prefer the cloud? *Cloud Flash* is about 0.5 s
-([setups](#usage)), and you can add [your own](docs/custom-setups.md).
+what you say is command mode ([Privacy](#privacy)). Prefer the cloud? *Online* is about 0.5 s and
+*Max Speed* faster still ([modes](#usage)), and you can add [your own](docs/custom-setups.md).
 
-![Settings: picking On-device downloads the speech model, then it's ready](docs/images/on-device.gif)
+![Settings: picking Offline downloads the speech model, then it's ready](docs/images/on-device.gif)
 
 ### A space where it belongs
 
@@ -104,7 +104,7 @@ is added. The count is a setting with no row: `DictationApp settings set vocabul
 change of style or of mind. When the app is idle and 5 fixes wait (or one has waited 10 minutes, or
 you open Vocabulary or Corrections), it asks a cloud model about each word change: Claude Sonnet
 5.5, 10 fixes a request (`DictationApp settings set judgeModel <model id>` picks another). Nothing
-in a dictation waits on it. It works on cloud setups only: on the On-device setup (or any setup
+in a dictation waits on it. It works on cloud setups only: on Offline (or any setup
 that polishes on this Mac) it's unavailable, nothing is sent, and the rules above count your fixes
 (Apple Intelligence got 37% of the bench's changes right, so it isn't used).
 
@@ -191,16 +191,21 @@ keeps the app's permissions when you rebuild. Then grant three permissions:
 | History | Menu bar 🎙 → **History…** (⌘Y) |
 | Settings | Menu bar 🎙 → **Settings…** (⌘,) |
 
-In **Settings → Model**, pick a setup:
+In **Settings → Model**, pick a mode (speech model + polish model):
 
-| Setup | Speech | Polish | Notes |
+| Mode | Speech | Polish | Notes |
 |---|---|---|---|
-| **On-device** | Qwen3-ASR 1.7B, on your Mac | Apple Intelligence | Your dictations stay on your Mac. Text in about 1 s. Handles mixed English/Chinese. |
-| **Cloud Flash** | Qwen3-ASR 1.7B | DeepSeek V4.1 Flash | Text in about 0.5 s. Handles mixed English/Chinese. |
+| **Online** | Qwen3-ASR 1.7B, cloud | DeepSeek V4.1 Flash | Lowest memory and battery use; needs internet. Text in about 0.5 s. Handles mixed English/Chinese. |
+| **Max Speed** | Cohere Transcribe 2 Nano, on your Mac | DeepSeek V4.1 Flash | Fastest (speech 0.23 s vs 0.62 s in the cloud; polish 0.22 s vs 0.99 s on-device); needs internet. Weaker on Chinese. |
+| **Offline** | Qwen3-ASR 1.7B, on your Mac | Apple Intelligence | Everything stays on your Mac; works without internet. Text in about 1 s. Handles mixed English/Chinese. |
 
-Cloud setups send audio to OpenRouter when you stop recording. Your API key is stored in
+With no internet (airplane mode, no Wi-Fi), a mode that needs it dictates with Offline until it's
+back; the menu and Settings show "Online — using Offline (no internet)", and History records Offline.
+Your choice stays as it is. Online keeps no speech model in memory.
+
+Online sends audio to OpenRouter when you stop recording; Max Speed sends only the text, for polish. Your API key is stored in
 `~/Library/Application Support/DictationApp/secrets.json`, readable only by your user account.
-Cloud Flash's Qwen runs only on PrimeIntellect (OpenRouter's other host for it, DeepInfra, stalls for
+Online's Qwen runs only on PrimeIntellect (OpenRouter's other host for it, DeepInfra, stalls for
 minutes at a time). If it hasn't answered after a couple of seconds, a backup model on another host
 (Voxtral Mini, on Mistral) is asked too and the first answer is used (Settings → *Backup model when slow*).
 
@@ -266,7 +271,7 @@ Settings › Experimental › **Decide commands on this Mac** asks Perplexity's 
 ## Privacy
 
 - The mic is on **only** while you're dictating, never in the background.
-- With the On-device setup, your audio and dictations never leave your Mac: no polish, Corrections
+- With Offline, your audio and dictations never leave your Mac: no polish, Corrections
   suggestion, Learn or judge call goes to the cloud. The exception is command mode, which you set up
   yourself: it sends what you say as a command to its model when that is a cloud one (unless
   *Decide commands on this Mac* is on; `create` always goes online, and `fix` opens a Claude Code
@@ -287,7 +292,7 @@ Settings › Experimental › **Decide commands on this Mac** asks Perplexity's 
   anywhere unless *Ask a model about my fixes* is on. Per-app counts (no text) are in `edit-watch.json`.
 - *Ask a model about my fixes* (off by default) sends each fix (what the app wrote and what you
   changed it to: your corrections and captured edits) and your vocabulary's terms to OpenRouter on
-  the cloud setups (whether or not AI polish is on). On the On-device setup it sends nothing, and
+  the cloud setups (whether or not AI polish is on). On Offline it sends nothing, and
   isn't asked of Apple Intelligence either. Text you type by hand never left
   the Mac before this, which is why it's off. The verdicts are kept with the fix in your history.
 - Your vocabulary stays on this Mac, in `vocabulary.json`, with the terms seen in your corrections
@@ -307,7 +312,7 @@ Settings › Experimental › **Decide commands on this Mac** asks Perplexity's 
 - **Fn also opens the emoji picker or Apple Dictation.** System Settings → Keyboard → "Press 🌐
   key to" → Do Nothing, or pick a different hotkey.
 - **"The on-device model is still downloading".** It downloads once (2.5 GB), when you first pick
-  On-device or dictate with it; Settings → Model shows the progress. On power it then stays in
+  Offline or dictate with it; Settings → Model shows the progress. On power it then stays in
   memory (2.6 GB); on battery it's let go 30 minutes after your last dictation and reloads (about a
   second) while you speak the next one.
 - **AI polish does nothing.** On-device polish needs Apple Intelligence. Cloud polish needs a
