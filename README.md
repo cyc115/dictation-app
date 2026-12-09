@@ -138,9 +138,11 @@ isn't counted in the waits.
   Off by default (menu bar → AI polish). If it fails or takes over 6 s, you get your unpolished text.
 - **Dictate and send.** Command & Enter, while dictating, stops, pastes and presses Return.
 - **History**, grouped by day and searchable, kept only on your Mac for as long as you choose.
-- **Lots of options.** Hold to talk or tap to toggle, apps where the hotkey is paused (e.g. games),
-  mute audio while dictating, launch at login, and [your own model setups](docs/custom-setups.md); every setting can be
-  changed [from the command line](docs/command-line.md), e.g. by Hammerspoon when you unplug.
+- **Few switches, sensible defaults.** Hold to talk or tap to toggle, apps where the hotkey is paused (e.g. games),
+  launch at login, and [your own model setups](docs/custom-setups.md). Other audio is muted while you dictate.
+  Every setting, including the ones with no row in Settings (`appearance`, `interactionSounds`,
+  `muteWhileDictating`, `vocabularySpeechHint`), can be changed [from the command line](docs/command-line.md),
+  e.g. by Hammerspoon when you unplug.
 
 ## Requirements
 

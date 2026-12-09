@@ -170,7 +170,7 @@ final class VocabularyUITests: XCTestCase {
         var shown = 0
         let hosted = host(SettingsView(services: services, onShowVocabulary: { shown += 1 }), size: NSSize(width: 640, height: 3400))
         XCTAssertNil(hosted.element(id: "setting.Use vocabulary"), "always on")
-        XCTAssertEqual(hosted.element(id: "setting.Hint the on-device speech model")?.isEnabled, true)
+        XCTAssertNil(hosted.element(id: "setting.Hint the on-device speech model"), "command line only")
         XCTAssertTrue(hosted.click(try XCTUnwrap(hosted.element(id: "setting.Vocabulary"))))
         XCTAssertEqual(shown, 1)
         XCTAssertFalse(services.settings.vocabularySpeechHint, "off by default (it once wrote the terms instead of the dictation)")

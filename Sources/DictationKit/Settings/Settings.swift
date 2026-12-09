@@ -215,6 +215,7 @@ final class AppSettings: ObservableObject {
     /// was said (1 of 25), though the synthetic run showed no harm (bench/results/local/README.md);
     /// and each term adds a little wait. When the model writes the list back, `SpeechContext.isEcho`
     /// catches it and `LocalSpeechModel.transcribe` transcribes again without the context.
+    /// No Settings row since 1.0.395: `DictationApp settings set vocabularySpeechHint on`.
     @Setting("vocabularySpeechHint", default: false) var vocabularySpeechHint: Bool
     /// Learn from my edits: watch how you edit a dictation right after it's pasted (`EditWatcher`) and
     /// keep it as a captured fix, waiting in Corrections for your Accept; and, on the cloud setups,
@@ -234,8 +235,12 @@ final class AppSettings: ObservableObject {
     /// Also record from the other wired and built-in mics, move a dictation to whichever hears you
     /// clearly better, and make it the Microphone setting.
     @Setting("intelligentMicSelection", default: true) var intelligentMicSelection: Bool
+    /// No Settings row since 1.0.395 (`DictationApp settings set interactionSounds off`).
     @Setting("interactionSounds", default: true) var interactionSounds: Bool
-    @Setting("muteWhileDictating", default: false) var muteWhileDictating: Bool
+    /// Silences other audio while you dictate. On by default and no Settings row since 1.0.395
+    /// (`DictationApp settings set muteWhileDictating off`).
+    @Setting("muteWhileDictating", default: true) var muteWhileDictating: Bool
+    /// No Settings row since 1.0.395: follows the system (`DictationApp settings set appearance dark`).
     @Setting("appearance", default: .system) var appearance: AppearanceMode
     @Setting("showInDock", default: false) var showInDock: Bool
     /// Save each dictation's audio and transcript on this Mac, for benchmarks (RecordingArchive).

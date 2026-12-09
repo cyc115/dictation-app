@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings › Vocabulary: the on-device speech hint, Learn from my edits (and how the edit watcher has
+/// Settings › Vocabulary: Learn from my edits (and how the edit watcher has
 /// fared in each app; on cloud setups it also asks the judge about your fixes); the terms themselves
 /// are managed in the Vocabulary tab (`VocabularyView`). Vocabulary itself is always on: with no
 /// terms it changes nothing.
@@ -22,9 +22,6 @@ struct VocabularySection: View {
 
     var body: some View {
         Section {
-            SettingRow("Hint the on-device speech model", "Gives your 20 most used and most corrected terms to the on-device speech model while you speak, so it hears them right more often. Off by default: it can make the model write your list of terms instead of what you said (seen on 1 of 25 real recordings). When that happens, the app notices and transcribes again without the hint, so its transcription takes about twice as long. It also adds a little wait to every dictation. Only for on-device speech.") {
-                Toggle("Hint the on-device speech model", isOn: $settings.vocabularySpeechHint)
-            }
             SettingRow("Learn from my edits", learnDetail, badge: judgeRuns ? "Online · needs API key" : nil) {
                 Toggle("Learn from my edits", isOn: $settings.learnFromEdits)
             }

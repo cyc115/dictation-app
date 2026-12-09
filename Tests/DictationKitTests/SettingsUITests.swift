@@ -12,8 +12,8 @@ final class SettingsUITests: XCTestCase {
 
     func testEverySettingIsReachable() {
         let hosted = host(makeSettings(self))
-        for title in ["Appearance", "Launch app at login", "Show app in Dock", "Microphone",
-                      "Interaction sounds", "Mute when dictating", "Dictate", "Dictate.key", "Dictate.mouse",
+        for title in ["Launch app at login", "Show app in Dock", "Microphone",
+                      "Dictate", "Dictate.key", "Dictate.mouse",
                       "Activation", "AI polish", "Model", "On-device model", "On-device speech", "Keep history", "Keep recordings",
                       "Pause in these apps", "Command & Enter.key", "Command & Enter.mouse", "Command mode",
                       "Learn from my edits"] {
@@ -70,7 +70,8 @@ final class SettingsUITests: XCTestCase {
         }
         let hosted = host(settings)
         for title in ["Use vocabulary", "Backup model when slow", "Show detailed analytics", "Paste where you dictated",
-                      "Decide commands on this Mac", "Check for updates automatically", "Recordings folder"] {
+                      "Decide commands on this Mac", "Check for updates automatically", "Recordings folder",
+                      "Appearance", "Interaction sounds", "Mute when dictating", "Hint the on-device speech model"] {
             XCTAssertNil(hosted.element(id: "setting." + title), title)
         }
     }
@@ -79,9 +80,7 @@ final class SettingsUITests: XCTestCase {
         let defaults = makeDefaults(self)
         let settings = makeSettings(self, defaults: defaults)
         let hosted = host(settings)
-        for (title, read) in [("Interaction sounds", { settings.interactionSounds }),
-                              ("Mute when dictating", { settings.muteWhileDictating }),
-                              ("Show app in Dock", { settings.showInDock }),
+        for (title, read) in [("Show app in Dock", { settings.showInDock }),
                               ("AI polish", { settings.polishEnabled }),
                               ("keepRecordings", { settings.keepRecordings })] as [(String, () -> Bool)] {
             let before = read()
@@ -90,8 +89,6 @@ final class SettingsUITests: XCTestCase {
             XCTAssertEqual(read(), !before, "\(title) did not flip")
         }
         let reloaded = makeSettings(self, defaults: defaults)
-        XCTAssertFalse(reloaded.interactionSounds)
-        XCTAssertTrue(reloaded.muteWhileDictating)
         XCTAssertTrue(reloaded.showInDock)
         XCTAssertTrue(reloaded.polishEnabled)
         XCTAssertTrue(reloaded.keepRecordings)
