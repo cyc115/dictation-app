@@ -87,13 +87,12 @@ final class CommandUITests: XCTestCase {
         XCTAssertTrue(services.commands.commands.contains { $0.name == "volume" })
     }
 
-    func testSettingsTurnsCommandModeOnAndSendsYouToTheTab() {
+    func testSettingsSendsYouToTheCommandsTab() {
         let services = makeServices(self)
         var shown = 0
         let hosted = host(SettingsView(services: services, onShowCommands: { shown += 1 }), size: NSSize(width: 640, height: 3000))
-        XCTAssertNotNil(hosted.element(id: "setting.Command mode"))
         XCTAssertNil(hosted.element(id: "command.volume"), "the list is in the Commands tab")
-        XCTAssertTrue(hosted.click(try! XCTUnwrap(hosted.element(id: "setting.Commands"))))
+        XCTAssertTrue(hosted.click(try! XCTUnwrap(hosted.element(id: "setting.Command mode"))))
         XCTAssertEqual(shown, 1)
     }
 
@@ -162,7 +161,7 @@ final class CommandUITests: XCTestCase {
         XCTAssertEqual(order(), ["command.window", "command.battery", "command.alarm"], "newest first, never used last")
     }
 
-    func testWithCommandModeOffTheTabSaysWhereToTurnItOn() throws {
+    func testWithoutTheKeyTheTabSaysWhereToAddIt() throws {
         var opened = 0
         let (hosted, _, services) = try commandsTab([:], onOpenSettings: { opened += 1 })
         XCTAssertFalse(services.settings.commandModeOn)

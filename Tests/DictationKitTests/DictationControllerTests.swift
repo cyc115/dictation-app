@@ -618,7 +618,7 @@ final class DictationControllerTests: XCTestCase {
     func testTheEnterButtonEndsTheWatch() {
         let controller = makeController()
         let (watcher, _) = watchEdits(controller)
-        settings.commandModeEnabled = false
+        settings.setOpenRouterKey(nil)  // no key, no command mode
         controller.start()
         controller.stop()
         waitUntil { !controller.isBusy }
@@ -640,11 +640,51 @@ final class DictationControllerTests: XCTestCase {
         controller.cancel()
     }
 
+    // MARK: Usage log
+
+    /// A pasted dictation is logged with its mode, waits and size, and none of its words; a cancel
+    /// and an empty one are logged as such; a command by its name only.
+    func testTheUsageLogGetsEachDictationButNoText() throws {
+        let controller = makeController()
+        let log = UsageLog(file: makeTempURL(self, "events.jsonl"))
+        settings.usage = log
+        engine.text = "secret plans for tuesday"
+        controller.start()
+        controller.stop()
+        waitUntil { !controller.isBusy }
+        engine.text = "  "
+        controller.start()
+        controller.stop()
+        waitUntil { !controller.isBusy }
+        controller.start()
+        controller.cancel()
+        settings.setOpenRouterKey("test-key")
+        engine.text = "turn it down"
+        controller.enter()
+        controller.enter()
+        waitUntil { !controller.isBusy }
+        let events = log.events()
+        XCTAssertEqual(events.map(\.kind), [.dictation, .empty, .cancelled, .setting, .command])
+        let dictation = events[0]
+        XCTAssertEqual(dictation.mode, settings.setup.id)
+        XCTAssertNil(dictation.chosen, "the mode chosen was the one used")
+        XCTAssertEqual(dictation.words, 4)
+        XCTAssertEqual(dictation.chinese, false)
+        XCTAssertNotNil(dictation.transcribe)
+        XCTAssertEqual(dictation.entry, history.entries.first?.id)
+        XCTAssertEqual(events[4].command, "volume")
+        XCTAssertEqual(events[4].ok, true)
+        let file = try String(contentsOf: try XCTUnwrap(log.file), encoding: .utf8)
+        for word in ["secret", "tuesday", "turn it down", "test-key"] {
+            XCTAssertFalse(file.contains(word), "the log holds no text: \(word)")
+        }
+    }
+
     // MARK: Enter button
 
-    func testEnterWhileIdleJustPressesReturnWithCommandModeOff() {
+    func testEnterWhileIdleJustPressesReturnWithoutAWayToDecideCommands() {
         let controller = makeController()
-        settings.commandModeEnabled = false
+        settings.setOpenRouterKey(nil)  // no key, no command mode
         controller.enter()
         XCTAssertEqual(keys, ["return"])
         XCTAssertFalse(controller.isBusy)
@@ -672,7 +712,7 @@ final class DictationControllerTests: XCTestCase {
 
     func testEnterAfterAStopWaitsForTheTextThenSends() {
         let controller = makeController()
-        settings.commandModeEnabled = false  // Enter with nothing in progress: a plain Return
+        settings.setOpenRouterKey(nil)  // no key, no command mode: Enter with nothing in progress is a plain Return
         controller.start()
         controller.stop()
         controller.enter()  // text still on the way
@@ -697,7 +737,7 @@ final class DictationControllerTests: XCTestCase {
 
     func testEnterSendsNothingWhenNothingWasHeard() {
         let controller = makeController()
-        settings.commandModeEnabled = false  // Enter with nothing in progress: a plain Return
+        settings.setOpenRouterKey(nil)  // no key, no command mode: Enter with nothing in progress is a plain Return
         engine.text = "  "
         controller.start()
         controller.enter()

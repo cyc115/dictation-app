@@ -232,7 +232,7 @@ Your own commands are the scripts in `~/Library/Application Support/DictationApp
 **Commands** tab lists them and the built-ins, searchable from the toolbar and yours sorted by name
 or last use, each with how it has gone (times used, its last run, why it failed); there you turn a
 script off or on, delete it (asked first, then to the Trash) and open its folder or the error log.
-Command mode itself is switched on in Settings. The folder is read afresh for every command, so a
+Command mode is always on once it can decide (your API key, or Decider on this Mac). The folder is read afresh for every command, so a
 new script works right away; one named like a built-in is skipped.
 
 `create` ("create command, tile the window to the left half", "新建命令 现在几点") has DeepSeek V4.1
@@ -300,6 +300,11 @@ Settings › Experimental › **Decide commands on this Mac** asks Perplexity's 
   out from each correction are kept with it in your history. Its terms go where polish already goes:
   OpenRouter on the cloud setups, Apple Intelligence on-device. With cloud polish and an API key,
   Corrections' suggested text and Learn also send them to OpenRouter, as they do your corrections.
+- A usage log (`Telemetry/events.jsonl`, at most 16 MB with its older half) records what you do, so
+  settings and defaults can be tuned from data: each setting change, the mode, models and waits of
+  each dictation, cancels and failures, which command ran, and how many words a fix changed. It holds
+  no dictated text, no command words, no terms and no key, and nothing in it is ever sent.
+  `DictationApp telemetry` sums it up (`--days 30`, `--json`); `tail` and `path` show the rest.
 - Learning a prompt sends your corrections (the transcript, what the app wrote, what you wanted),
   including captured edits you accepted (and any an earlier build let train unreviewed), to the cloud
   models, like any cloud dictation. Learned prompts stay in

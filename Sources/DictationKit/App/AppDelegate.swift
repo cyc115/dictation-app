@@ -10,7 +10,7 @@ public enum DictationAppMain {
 
     @MainActor
     public static func run() {
-        if let status = SettingsCommand.runIfRequested() ?? VocabularyCommand.runIfRequested() { exit(status) }
+        if let status = SettingsCommand.runIfRequested() ?? VocabularyCommand.runIfRequested() ?? UsageCommand.runIfRequested() { exit(status) }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         self.delegate = delegate
@@ -90,6 +90,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         exclusion.onChange = { [weak self] in self?.updateStatusIcon(); self?.updateMenu() }
         exclusion.start()
         preloadLocalModel()
+        // Every setting as it is at launch, so the usage log says what was in use between changes.
+        // Later, so launch itself isn't slowed.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [services] in
+            var launch = UsageEvent(.launch)
+            launch.version = AppVersion.current.version
+            launch.settings = services.settings.snapshot
+            services.usage.record(launch)
+        }
         services.updates.relaunch.isBusy = { [weak self] in (self?.dictation.isBusy ?? false) || (self?.services.readAloud.isBusy ?? false) }
         services.intake.isBusy = { [weak self] in self?.dictation.isBusy ?? false }
         dictation.editWatcher = services.editWatcher

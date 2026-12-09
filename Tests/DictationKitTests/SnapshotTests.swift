@@ -167,7 +167,6 @@ final class SnapshotTests: XCTestCase {
         try "\"\"\"Tile the front window.\n\nChoices:\n    left: the left half\n    right: the right half\n\"\"\"\n"
             .write(to: folder.appendingPathComponent("window.py"), atomically: true, encoding: .utf8)
         services.settings.setOpenRouterKey("test-key")
-        services.settings.commandModeEnabled = true
         for run in [
             CommandRun(date: fixedDate(2026, 1, 5, 23, 20), said: "battery", command: "battery", ok: true, result: "Battery 80%"),
             CommandRun(date: fixedDate(2026, 1, 6, 18, 12), said: "tile it left", command: "window", choice: "left", result: "No window to tile"),

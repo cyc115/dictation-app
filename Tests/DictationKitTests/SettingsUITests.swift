@@ -16,7 +16,7 @@ final class SettingsUITests: XCTestCase {
                       "Interaction sounds", "Mute when dictating", "Dictate", "Dictate.key", "Dictate.mouse",
                       "Activation", "AI polish", "Model", "On-device model", "Keep history", "Keep recordings",
                       "Backup model when slow", "Pause in these apps", "Show detailed analytics",
-                      "Command & Enter.key", "Command & Enter.mouse", "Command mode", "Commands",
+                      "Command & Enter.key", "Command & Enter.mouse", "Command mode",
                       "Paste where you dictated", "Decide commands on this Mac", "Check for updates automatically"] {
             XCTAssertNotNil(hosted.element(id: "setting." + title), "missing control: \(title)")
         }
@@ -256,35 +256,23 @@ final class SettingsUITests: XCTestCase {
         XCTAssertFalse(hosted.allText.contains("Its key is also Dictate's"))
     }
 
-    func testCommandModeGreyedOutWithoutACommandKeyOrButton() {
-        let settings = makeSettings(self)
-        settings.setOpenRouterKey("test-key")
-        let hosted = host(settings)
-        func enabled() -> Bool? {
-            hosted.element(id: "setting.Command mode")?.isEnabled
-        }
-        XCTAssertEqual(enabled(), true)
-        settings.mouseEnterButton = .off
-        hosted.settle()
-        XCTAssertEqual(enabled(), false)
-        settings.commandHotkey = .rightOption
-        hosted.settle()
-        XCTAssertEqual(enabled(), true, "a keyboard key is enough")
-    }
-
-    func testCommandModeGreyedOutWithoutTheAPIKey() {
+    /// Command mode has no switch: it's on whenever a command can be decided. Its row (and the
+    /// Commands tab button) is never greyed out; without the key it says what's missing.
+    func testCommandModeIsOnWithTheKeyAndHasNoSwitch() {
         let settings = makeSettings(self)
         let hosted = host(settings)
-        func enabled() -> Bool? {
-            hosted.element(id: "setting.Command mode")?.isEnabled
-        }
-        XCTAssertEqual(enabled(), false)
+        XCTAssertEqual(hosted.element(id: "setting.Command mode")?.isEnabled, true)
         XCTAssertFalse(settings.commandModeOn)
+        XCTAssertTrue(hosted.allText.contains("Needs the cloud API key"))
         XCTAssertNotNil(hosted.element(id: "badge.Command mode"), "says it's online, not on-device")
         settings.setOpenRouterKey("test-key")
         spinRunLoop(0.1)
-        XCTAssertEqual(enabled(), true)
         XCTAssertTrue(settings.commandModeOn)
+        XCTAssertFalse(hosted.allText.contains("Needs the cloud API key"))
+        settings.mouseEnterButton = .off
+        hosted.settle()
+        XCTAssertEqual(hosted.element(id: "setting.Command mode")?.isEnabled, true, "no trigger: still reachable")
+        XCTAssertNil(settings.entries.first { $0.name == "commandMode" }, "no setting left")
     }
 
     func testExcludedAppsListedAndRemovable() {

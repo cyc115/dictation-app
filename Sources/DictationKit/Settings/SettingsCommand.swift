@@ -35,6 +35,9 @@ enum SettingsCommand {
         guard arguments.dropFirst().first == "settings" else { return nil }
         // The same settings AppServices.live() makes.
         let settings = AppSettings(learned: LearnedPromptStore())
+        // A change made here is logged here; the app, re-reading it, doesn't log it again.
+        settings.usage = .live()
+        defer { settings.usage.flush() }
         return run(Array(arguments.dropFirst(2)), settings: settings)
     }
 

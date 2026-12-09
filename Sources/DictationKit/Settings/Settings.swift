@@ -128,9 +128,11 @@ struct Setting<Value: SettingValue> {
         settings.defaults.object(forKey: key).flatMap(Value.init(stored:)) ?? fallback
     }
 
-    fileprivate func save(_ value: Value, in settings: AppSettings) {
+    fileprivate func save(_ newValue: Value, in settings: AppSettings) {
+        let old = value(in: settings).text
         settings.objectWillChange.send()
-        settings.defaults.set(value.stored, forKey: key)
+        settings.defaults.set(newValue.stored, forKey: key)
+        settings.logChange(key, from: old, to: newValue.text)
         settings.onChange?()
     }
 }
@@ -166,6 +168,29 @@ extension Setting: AnySetting {
 final class AppSettings: ObservableObject {
     var onChange: (() -> Void)?
     fileprivate let defaults: UserDefaults
+    /// Where changes are logged (`UsageLog`): the off one until `AppServices` hands in the real one,
+    /// so what `init` sets up is never logged as a change.
+    var usage: UsageLog = .off
+    /// Set while re-reading what another process saved: that process logged the change already.
+    private var reloading = false
+
+    /// Logs a setting's change (nothing when it didn't change, or while `reloading`).
+    func logChange(_ name: String, from: String, to: String) {
+        guard !reloading, let event = UsageEvent.setting(name, from: from, to: to) else { return }
+        usage.record(event)
+    }
+
+    /// Every setting as text, for the launch event: the setup, each `@Setting`, then the rest (the key
+    /// only as set or not).
+    var snapshot: [String: String] {
+        var all = Dictionary(entries.map { ($0.name, $0.value) }) { first, _ in first }
+        all["setup"] = setup.id
+        all["launchAtLogin"] = launchAtLogin.text
+        all["excludedApps"] = String(excludedApps.count)
+        all["openRouterKey"] = hasOpenRouterKey ? "set" : "not set"
+        for (name, on) in builtInChoices { all["builtInCommands." + name] = on.text }
+        return all
+    }
 
     @Setting("hotkey", default: .fn) var hotkey: Hotkey
     @Setting("activationMode", default: .hold) var mode: ActivationMode
@@ -176,8 +201,6 @@ final class AppSettings: ObservableObject {
     @Setting("mouseEnterButton", default: .button6) var mouseEnterButton: MouseButton
     /// Command & Enter has a key or button.
     var hasCommandTrigger: Bool { commandHotkey != .off || mouseEnterButton != .off }
-    /// The Enter button, pressed when you're not dictating, starts a command (`CommandMode`). On by default.
-    @Setting("commandMode", default: true) var commandModeEnabled: Bool
     /// What picks the command: "jev" (TypeSafe's decision model), or an OpenRouter chat model id
     /// (bench/suite.py commands compares them). No Settings row: `defaults write com.mikechen.DictationApp commandModel <id>`.
     @Setting("commandModel", default: "jev") var commandModel: String
@@ -243,7 +266,11 @@ final class AppSettings: ObservableObject {
 
     /// Settings → Model: speech model, polish model and prompt (DictationSetup).
     @Published var setup: DictationSetup {
-        didSet { defaults.set(setup.id, forKey: Self.setupKey); onChange?() }
+        didSet {
+            defaults.set(setup.id, forKey: Self.setupKey)
+            logChange("setup", from: oldValue.id, to: setup.id)
+            onChange?()
+        }
     }
     /// Whether the internet is there (`NetworkWatch`; not saved). Without it, a mode that needs it
     /// falls back to Offline (`effectiveSetup`).
@@ -282,12 +309,16 @@ final class AppSettings: ObservableObject {
     @Published private(set) var excludedApps: [ExcludedApp] {
         didSet {
             defaults.set(try? JSONFile.encoder.encode(excludedApps), forKey: Self.excludedAppsKey)
+            // How many, not which: the count says whether the feature is used.
+            logChange("excludedApps", from: String(oldValue.count), to: String(excludedApps.count))
             onChange?()
         }
     }
 
     /// "Mouse button for Enter" was an on/off switch beside the button; off is now the button set to None.
     private static func migrate(_ defaults: UserDefaults) {
+        // Command mode lost its switch: it's always on. And settings no build reads any more.
+        for gone in ["commandMode", "experimentalBackupWhenSlow", "streamWhileSpeaking"] { defaults.removeObject(forKey: gone) }
         // The experimental Cohere Nano switch became a choice: on is "Nano only".
         if let nano = defaults.object(forKey: "cohereNano") as? Bool {
             if nano, defaults.object(forKey: "onDeviceSpeech") == nil { defaults.set(OnDeviceSpeech.nano.rawValue, forKey: "onDeviceSpeech") }
@@ -325,9 +356,9 @@ final class AppSettings: ObservableObject {
 
     var openRouterKey: String? { secrets.get(Self.openRouterAccount) }
     var hasOpenRouterKey: Bool { openRouterKey != nil }
-    /// Command mode is switched on and can run: a cloud model picks the command, so without the API
-    /// key it's off (greyed out in Settings) and the Enter button just presses Return.
-    var commandModeOn: Bool { commandModeEnabled && canDecideCommands }
+    /// Command mode can run: it's always on (no switch since 1.0.395), but a cloud model picks the
+    /// command, so without the API key (and without the local decider) the Enter button just presses Return.
+    var commandModeOn: Bool { canDecideCommands }
     /// A command can be decided: online with the key, or on this Mac without one.
     var canDecideCommands: Bool { hasOpenRouterKey || localCommandDecider }
 
@@ -352,6 +383,7 @@ final class AppSettings: ObservableObject {
     func setOn(_ on: Bool, builtIn command: Command) {
         objectWillChange.send()
         var choices = builtInChoices
+        logChange("builtInCommands." + command.name, from: isOn(command).text, to: on.text)
         choices[command.name] = on
         defaults.set(choices, forKey: Self.builtInChoicesKey)
         onChange?()
@@ -359,7 +391,10 @@ final class AppSettings: ObservableObject {
 
     func setOpenRouterKey(_ key: String?) {
         objectWillChange.send()
+        let had = hasOpenRouterKey
         secrets.set(key?.trimmingCharacters(in: .whitespacesAndNewlines), for: Self.openRouterAccount)
+        // Only whether there is one, never the key.
+        logChange("openRouterKey", from: had ? "set" : "not set", to: hasOpenRouterKey ? "set" : "not set")
         onChange?()
     }
 
@@ -416,6 +451,8 @@ final class AppSettings: ObservableObject {
     /// from UserDefaults each time, so only views need telling; the setup, excluded apps and login
     /// item are re-read. Then `onChange` applies them, as if changed in Settings.
     func reloadFromDefaults() {
+        reloading = true
+        defer { reloading = false }
         objectWillChange.send()
         let excluded = Self.excludedApps(in: defaults)
         if excluded != excludedApps { excludedApps = excluded }
@@ -430,6 +467,7 @@ final class AppSettings: ObservableObject {
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {
+        logChange("launchAtLogin", from: launchAtLogin.text, to: enabled.text)
         do {
             if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {

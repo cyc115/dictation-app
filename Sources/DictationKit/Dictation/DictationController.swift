@@ -70,6 +70,8 @@ final class DictationController {
         let engine: DictationEngine
         /// Its setup, saved with it in History.
         let setup: DictationSetup
+        /// The mode chosen in Settings when it started: not `setup` when Offline stood in for it.
+        let chosen: String
         /// Its polish; nil when it isn't polished.
         let polisher: PolishService?
         /// The vocabulary as it was when it started (none for a command, or with Use vocabulary off).
@@ -196,7 +198,8 @@ final class DictationController {
         let note = archive.map { _ in RecordingNote(polishModel: polisher?.backend.name) }
         engine.archive = archive
         engine.note = note
-        current = Dictation(kind: kind, engine: engine, setup: setup, polisher: polisher, vocabulary: terms, note: note, started: Date())
+        current = Dictation(kind: kind, engine: engine, setup: setup, chosen: settings.setup.id, polisher: polisher,
+                             vocabulary: terms, note: note, started: Date())
         setDictating(true)
         onDictationStart()
         let mics = pickMics(settings.microphoneUID, settings.intelligentMicSelection)
@@ -341,6 +344,7 @@ final class DictationController {
                 self.history.addFailed(FailedDictation(date: Date(), duration: duration, seconds: seconds, setup: dictation.setup.id,
                                                        error: message, transcribedBy: dictation.engine.lastAnswer))
             }
+            self.logEnd(.failed, dictation, spoke: duration, transcribe: seconds)
             self.overlay.show(.plain(message, seconds: 5))
             self.finished(delivery)
         })
@@ -360,10 +364,26 @@ final class DictationController {
     /// `sound: false` for a cancel you didn't ask for as such (Enter double-clicked).
     func cancel(sound: Bool = true) {
         guard dictating else { return }
-        endDictation()?.engine.cancel()
+        if let dictation = endDictation() {
+            dictation.engine.cancel()
+            logEnd(.cancelled, dictation, spoke: Date().timeIntervalSince(dictation.started), transcribe: nil)
+        }
         overlay.hide()
         if sound && settings.interactionSounds { InteractionSound.cancel.play() }
         onIdle()
+    }
+
+    /// Logs a dictation that ended without text (`failed`, `empty`, `cancelled`): no text to log anyway.
+    private func logEnd(_ kind: UsageEvent.Kind, _ dictation: Dictation, spoke: TimeInterval, transcribe: TimeInterval?) {
+        var event = UsageEvent(kind)
+        event.mode = dictation.setup.id
+        event.chosen = dictation.chosen == dictation.setup.id ? nil : dictation.chosen
+        event.name = dictation.kind == .command ? "command" : nil
+        event.spoke = (spoke * 100).rounded() / 100
+        event.transcribe = transcribe.map { ($0 * 1000).rounded() / 1000 }
+        event.speechModel = dictation.engine.lastAnswer?.model
+        event.failures = dictation.engine.lastAnswer?.failures?.count
+        settings.usage.record(event)
     }
 
     /// Picks and runs the command `said` asks for, then shows how it went.
@@ -375,7 +395,15 @@ final class DictationController {
         }
         Task { @MainActor [weak self] in
             guard let self else { return }
+            let asked = ProcessInfo.processInfo.systemUptime
             let run = await self.commandMode.handle(said, apiKey: key, model: self.settings.commandDecider)
+            // Which command and how it went; never what you said.
+            var event = UsageEvent(.command)
+            event.command = run.command ?? "none"
+            event.ok = run.ok
+            event.decider = self.settings.commandDecider
+            event.decide = ((ProcessInfo.processInfo.systemUptime - asked) * 1000).rounded() / 1000
+            self.settings.usage.record(event)
             if !self.dictating { self.overlay.show(run.message) }  // a new dictation's pill stays
             self.finished(delivery)
         }
@@ -413,7 +441,10 @@ final class DictationController {
     /// watcher (*Learn from my edits*) for a plain paste that isn't sent.
     private func deliver(_ raw: String, from dictation: Dictation, duration: TimeInterval,
                          transcribed: TimeInterval, transcribedBy: ModelAnswer?, target: TextSpot?, delivery: Delivery) {
-        guard !raw.isEmpty else { return finished(delivery) }
+        guard !raw.isEmpty else {
+            logEnd(.empty, dictation, spoke: duration, transcribe: transcribed)
+            return finished(delivery)
+        }
         let setup = dictation.setup, note = dictation.note, terms = dictation.vocabulary
         /// Pastes `text`, then saves it; `polish`: how long polish took and which model answered.
         func paste(_ text: String, uses: [UUID: Int], polish: (seconds: Double, by: ModelAnswer?, error: String?)?) {
@@ -425,6 +456,9 @@ final class DictationController {
                                              transcribeSeconds: transcribed, polishSeconds: polish?.seconds,
                                              transcribedBy: transcribedBy, polishedBy: polish?.by)
                 if let polish { note?.polished(text, seconds: polish.seconds, error: polish.error) }
+                self.settings.usage.record(.dictation(mode: setup.id, chosen: dictation.chosen, spoke: duration, transcribe: transcribed,
+                                                      polish: polish?.seconds, speech: transcribedBy, polished: polish?.by,
+                                                      text: text, sent: delivery.send, entry: entry))
                 self.vocabulary.recordUses(uses)
                 // Sent text is gone from the box; text taken back by GoBack isn't where you are; one not
                 // in History has nowhere to keep a capture.

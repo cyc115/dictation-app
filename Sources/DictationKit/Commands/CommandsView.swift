@@ -35,9 +35,9 @@ struct CommandsView: View {
             if !settings.commandModeOn {
                 Section {
                     HStack {
-                        Label("Command mode is off", systemImage: "exclamationmark.circle").foregroundStyle(.secondary)
+                        Label("Command mode needs the cloud API key", systemImage: "exclamationmark.circle").foregroundStyle(.secondary)
                         Spacer()
-                        Button("Turn It On in Settings") { onOpenSettings?() }
+                        Button("Add It in Settings") { onOpenSettings?() }
                             .accessibilityIdentifier("commands.openSettings")
                     }
                 }

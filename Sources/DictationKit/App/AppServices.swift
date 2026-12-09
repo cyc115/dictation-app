@@ -27,14 +27,20 @@ final class AppServices {
     let readAloud: ReadAloud
     /// Whether the internet is there: modes that need it fall back to Offline without it.
     let network: NetworkWatch
+    /// The usage log (`UsageLog`): settings changes, dictations, commands and fixes, no text. The
+    /// real file only in `live()`; tests get the off one unless they pass theirs.
+    let usage: UsageLog
 
     init(settings: AppSettings, history: HistoryStore, insights: Insights, archive: RecordingArchive,
          commands: CommandMode, vocabulary: VocabularyStore, editStats: EditWatchStats, readAloud: ReadAloud,
          updates: Updates = Updates(backend: nil), network: NetworkPathSource = FixedNetworkPath(),
-         general: [GeneralCase] = GeneralCase.app ?? [],
+         general: [GeneralCase] = GeneralCase.app ?? [], usage: UsageLog = .off,
          judge: @escaping (AppSettings) -> FixJudgeBackend? = { _ in nil },
          suggestionCloud: @escaping CorrectionSuggester.Cloud = CorrectionSuggester.cloud) {
         self.settings = settings
+        self.usage = usage
+        settings.usage = usage
+        history.usage = usage
         self.vocabulary = vocabulary
         self.updates = updates
         self.history = history
@@ -69,6 +75,7 @@ final class AppServices {
         let readAloud = ReadAloud.live(store: ReadingStore(), settings: settings)
         return AppServices(settings: settings, history: history, insights: Insights(),
                            archive: RecordingArchive(), commands: CommandMode(history: history), vocabulary: VocabularyStore(),
-                           editStats: EditWatchStats(), readAloud: readAloud, updates: .live(), network: SystemNetworkPath(), judge: { FixJudge.backend(settings: $0) })
+                           editStats: EditWatchStats(), readAloud: readAloud, updates: .live(), network: SystemNetworkPath(),
+                           usage: .live(), judge: { FixJudge.backend(settings: $0) })
     }
 }
