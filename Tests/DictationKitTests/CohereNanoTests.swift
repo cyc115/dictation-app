@@ -265,6 +265,8 @@ final class CohereNanoTests: XCTestCase {
         XCTAssertTrue(hosted.allText.contains("2.5 GB from Hugging Face"))
         XCTAssertFalse(hosted.allText.contains("On-device model for Chinese"))
 
+        // SwiftUI draws the menu picker itself (no NSPopUpButton to drive offscreen): set the
+        // choice as the menu would, and check the picker and the rows follow it.
         settings.onDeviceSpeech = .nano
         hosted.settle()
         XCTAssertTrue(try XCTUnwrap(hosted.element(id: "setting.On-device speech")).text.contains("Nano only"))
@@ -331,13 +333,32 @@ final class CohereNanoTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.contains("Qwen failed (model broke); using Nano's text") }, "\(lines)")
     }
 
-    func testQwenNotDownloadedKeepsNanosText() async throws {
+    /// Qwen not downloaded yet: Nano's text at once, not after a 2.5 GB download (which goes on).
+    func testQwenNotDownloadedKeepsNanosTextWithoutWaiting() async throws {
         let m = routeModels(nanoSays: "帮我 build 一夏")
-        m.qwenRuntime.directory = nil
-        m.qwenRuntime.error = URLError(.notConnectedToInternet)  // nothing is downloaded mid-dictation
-        let result = try await OnDeviceRoute.transcribe(wav: wav(), nano: m.nano, qwen: m.qwen, context: .none)
+        let qwenRuntime = FakeSpeechRuntime()  // nothing on disk
+        qwenRuntime.holdDownload = true  // a download that would take minutes
+        let qwenModel = LocalSpeechModel(repo: qwen, runtime: qwenRuntime)
+        let result = try await OnDeviceRoute.transcribe(wav: wav(), nano: m.nano, qwen: qwenModel, context: .none)
         XCTAssertEqual(result.text, "帮我 build 一夏")
+        XCTAssertEqual(result.answer.main, "local:" + CohereNano.repo)
         XCTAssertEqual(result.answer.failures?.first?.model, "local:" + qwen)
+        XCTAssertFalse(qwenRuntime.log.contains("transcribe"))
+        try await untilDownloading(qwenModel)  // the download goes on, for next time
+        qwenRuntime.finishDownload()
+    }
+
+    func testQwenStillDownloadingKeepsNanosText() async throws {
+        let m = routeModels(nanoSays: "帮我 build 一夏")
+        let qwenRuntime = FakeSpeechRuntime()
+        qwenRuntime.holdDownload = true
+        let qwenModel = LocalSpeechModel(repo: qwen, runtime: qwenRuntime)
+        qwenModel.prepare()
+        try await untilDownloading(qwenModel)
+        let result = try await OnDeviceRoute.transcribe(wav: wav(), nano: m.nano, qwen: qwenModel, context: .none)
+        XCTAssertEqual(result.text, "帮我 build 一夏")
+        XCTAssertEqual(qwenRuntime.log, ["download"])
+        qwenRuntime.finishDownload()
     }
 
     /// Through the app's own engine: what History and the kept recording are told.
