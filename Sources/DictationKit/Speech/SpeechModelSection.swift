@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Settings › Speech model: the setup (mode), its on-device model and which one Offline hears you
-/// with, or the cloud API key. A slow cloud model's backup is always on (`effectiveBackup`).
+/// with, or the cloud API key. A slow cloud model's backup is always on (`CloudEngine.use`).
 struct SpeechModelSection: View {
     @ObservedObject var settings: AppSettings
     @State private var askForKey = false

@@ -21,18 +21,6 @@ final class CohereNanoTests: XCTestCase {
         XCTAssertEqual(entry?.choices, ["qwen", "nano", "auto"], "`DictationApp settings set onDeviceSpeech auto`")
     }
 
-    func testTheOldNanoSwitchOnBecomesNanoOnly() {
-        let on = makeDefaults(self)
-        on.set(true, forKey: "cohereNano")
-        XCTAssertEqual(makeSettings(self, defaults: on).onDeviceSpeech, .nano)
-        XCTAssertNil(on.object(forKey: "cohereNano"), "migrated once")
-
-        let off = makeDefaults(self)
-        off.set(false, forKey: "cohereNano")
-        XCTAssertEqual(makeSettings(self, defaults: off).onDeviceSpeech, .qwen)
-        XCTAssertNil(off.object(forKey: "cohereNano"))
-    }
-
     func testQwenOnlyKeepsQwen() {
         let settings = makeSettings(self)
         XCTAssertEqual(settings.localModel(qwen).repo, qwen)

@@ -125,7 +125,7 @@ final class DictationController {
             return speech
         case .openRouter, nil:
             guard let key = settings.openRouterKey, !key.isEmpty else { return nil }
-            cloud.use(setup, apiKey: key, backupWhenSlow: settings.effectiveBackup)
+            cloud.use(setup, apiKey: key)
             return cloud
         }
     }
@@ -171,7 +171,7 @@ final class DictationController {
         }
         if dictating { return stop(send: kind.canBeSent) }
         if let delivery = lastDelivery, !delivery.done { return delivery.send = true }
-        if settings.commandModeOn { start(.command) } else { injector.pressReturn() }
+        if settings.canDecideCommands { start(.command) } else { injector.pressReturn() }
     }
 
     func start(_ kind: DictationKind = .text) {
@@ -379,8 +379,8 @@ final class DictationController {
         event.mode = dictation.setup.id
         event.chosen = dictation.chosen == dictation.setup.id ? nil : dictation.chosen
         event.name = dictation.kind == .command ? "command" : nil
-        event.spoke = (spoke * 100).rounded() / 100
-        event.transcribe = transcribe.map { ($0 * 1000).rounded() / 1000 }
+        event.spoke = spoke.rounded(places: 2)
+        event.transcribe = transcribe?.rounded(places: 3)
         event.speechModel = dictation.engine.lastAnswer?.model
         event.failures = dictation.engine.lastAnswer?.failures?.count
         settings.usage.record(event)
@@ -402,7 +402,7 @@ final class DictationController {
             event.command = run.command ?? "none"
             event.ok = run.ok
             event.decider = self.settings.commandDecider
-            event.decide = ((ProcessInfo.processInfo.systemUptime - asked) * 1000).rounded() / 1000
+            event.decide = (ProcessInfo.processInfo.systemUptime - asked).rounded(places: 3)
             self.settings.usage.record(event)
             if !self.dictating { self.overlay.show(run.message) }  // a new dictation's pill stays
             self.finished(delivery)

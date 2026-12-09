@@ -408,7 +408,7 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertEqual(ran, ["volume -10"])
         XCTAssertEqual(models, ["local", "local"], "readied and asked: the local one only")
         settings.setup = .cloudFlash
-        XCTAssertFalse(settings.commandModeOn, "online, no key")
+        XCTAssertFalse(settings.canDecideCommands, "online, no key")
     }
 
     /// Online without the API key command mode is off: the Enter button just presses Return, no reminder.

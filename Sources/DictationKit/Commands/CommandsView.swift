@@ -32,7 +32,7 @@ struct CommandsView: View {
         let on = Dictionary(list.commands.filter { $0.script == nil }.map { ($0.name, $0) }) { first, _ in first }
         let builtIn = matching(Command.builtIn.map { on[$0.name] ?? $0 })
         Form {
-            if !settings.commandModeOn {
+            if !settings.canDecideCommands {
                 Section {
                     HStack {
                         Label("Command mode needs the cloud API key", systemImage: "exclamationmark.circle").foregroundStyle(.secondary)

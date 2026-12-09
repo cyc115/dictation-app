@@ -206,7 +206,8 @@ extension UsageEvent {
     }
 }
 
-private extension Double {
+extension Double {
+    /// Rounded to `places` decimals: the usage log's seconds (2 for speaking, 3 for waits).
     func rounded(places: Int) -> Double {
         let scale = Foundation.pow(10, Double(places))
         return (self * scale).rounded() / scale

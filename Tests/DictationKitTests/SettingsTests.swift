@@ -61,18 +61,6 @@ final class SettingsTests: XCTestCase {
         XCTAssertFalse(r.hasCommandTrigger)
     }
 
-    /// "Mouse button for Enter" was a switch beside the button: off becomes the button set to None.
-    func testEnterSwitchMigratesToTheButton() {
-        for (enabled, button) in [(false, MouseButton.off), (true, .button4)] {
-            let defaults = makeDefaults(self)
-            defaults.set(enabled, forKey: "mouseEnterEnabled")
-            defaults.set("button4", forKey: "mouseEnterButton")
-            let s = makeSettings(self, defaults: defaults)
-            XCTAssertEqual(s.mouseEnterButton, button, "enabled: \(enabled)")
-            XCTAssertNil(defaults.object(forKey: "mouseEnterEnabled"), "the old key is gone")
-        }
-    }
-
     func testHint() {
         let s = makeSettings(self)
         XCTAssertEqual(s.hint, "Hold Fn to dictate — release to paste")

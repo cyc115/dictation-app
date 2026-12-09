@@ -310,23 +310,14 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// "Mouse button for Enter" was an on/off switch beside the button; off is now the button set to None.
+    /// 1.0.395's simpler Settings: these switches are always on, follow the mode, or joined Learn from
+    /// my edits (older migrations ran on every Mac this app is on, and are gone).
     private static func migrate(_ defaults: UserDefaults) {
-        // Command mode lost its switch: it's always on. And settings no build reads any more.
-        // 1.0.395's simpler Settings: these are always on, follow the mode, or joined Learn from my edits.
         if defaults.bool(forKey: "judgeFixes") { defaults.set(true, forKey: "learnFromEdits") }
         for gone in ["commandMode", "experimentalBackupWhenSlow", "streamWhileSpeaking", "vocabularyEnabled", "judgeFixes",
                      "backupWhenSlow", "showDetailedAnalytics", "pasteWhereDictated", "localCommandDecider"] {
             defaults.removeObject(forKey: gone)
         }
-        // The experimental Cohere Nano switch became a choice: on is "Nano only".
-        if let nano = defaults.object(forKey: "cohereNano") as? Bool {
-            if nano, defaults.object(forKey: "onDeviceSpeech") == nil { defaults.set(OnDeviceSpeech.nano.rawValue, forKey: "onDeviceSpeech") }
-            defaults.removeObject(forKey: "cohereNano")
-        }
-        guard let enabled = defaults.object(forKey: "mouseEnterEnabled") as? Bool else { return }
-        if !enabled { defaults.set(MouseButton.off.rawValue, forKey: "mouseEnterButton") }
-        defaults.removeObject(forKey: "mouseEnterEnabled")
     }
 
     private static func excludedApps(in defaults: UserDefaults) -> [ExcludedApp] {
@@ -356,10 +347,8 @@ final class AppSettings: ObservableObject {
 
     var openRouterKey: String? { secrets.get(Self.openRouterAccount) }
     var hasOpenRouterKey: Bool { openRouterKey != nil }
-    /// Command mode can run: it's always on (no switch since 1.0.395), but a cloud model picks the
-    /// command, so without the API key (and without the local decider) the Enter button just presses Return.
-    var commandModeOn: Bool { canDecideCommands }
-    /// A command can be decided: online with the key, or on this Mac without one.
+    /// A command can be decided: online with the key, or on this Mac without one. Command mode is
+    /// always on (no switch since 1.0.395); without this the Enter button just presses Return.
     var canDecideCommands: Bool { hasOpenRouterKey || decidesCommandsLocally }
 
     /// The built-in commands you switched on or off in the Commands tab, by name. Your choices, not
@@ -397,10 +386,6 @@ final class AppSettings: ObservableObject {
         logChange("openRouterKey", from: had ? "set" : "not set", to: hasOpenRouterKey ? "set" : "not set")
         onChange?()
     }
-
-    /// A slow cloud model gets a faster backup (AdaptiveBackup) whenever the setup has one: always on
-    /// since 1.0.395 (it cut Cloud Flash's p95 from 9.35 s to 1.20 s, bench/README.md).
-    var effectiveBackup: Bool { setup.backup != nil }
 
     /// Mirrors macOS's login-item state; change it with setLaunchAtLogin(_:).
     @Published private(set) var launchAtLogin = false

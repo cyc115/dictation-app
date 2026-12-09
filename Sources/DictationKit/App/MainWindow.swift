@@ -243,7 +243,7 @@ private struct HomeView: View {
                 let breakdown = TimeBreakdown(history.entries)
                 InsightsView(insights: insights, breakdown: breakdown)
                 RecentLatencyView(entries: history.entries, failed: history.failed, usual: breakdown,
-                                  backupWait: settings.effectiveBackup ? settings.setup.backupWait : nil)
+                                  backupWait: settings.setup.backup == nil ? nil : settings.setup.backupWait)
             }
             .padding(24)
             .frame(maxWidth: 720, alignment: .leading)

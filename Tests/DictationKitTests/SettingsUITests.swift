@@ -110,7 +110,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(settings.commandDecider, LocalDecider.name)
         XCTAssertNotNil(hosted.element(id: "setting.Decider"))
         settings.setOpenRouterKey(nil)
-        XCTAssertTrue(settings.commandModeOn, "Offline needs no key")
+        XCTAssertTrue(settings.canDecideCommands, "Offline needs no key")
         settings.setup = .maxSpeed
         XCTAssertFalse(settings.decidesCommandsLocally, "Max Speed: cloud polish and cloud commands")
     }
@@ -159,16 +159,6 @@ final class SettingsUITests: XCTestCase {
         history.retention = .days30
         hosted.settle()
         XCTAssertEqual(HistoryStore(fileURL: makeTempURL(self), defaults: defaults).retention, .days30, "remembered")
-    }
-
-    /// The backup model is always on, wherever the setup has one.
-    func testBackupModelIsAlwaysOnForSetupsThatHaveOne() {
-        let settings = makeSettings(self)
-        settings.setup = .onDevice
-        XCTAssertFalse(settings.effectiveBackup, "Offline has no backup")
-        settings.setOpenRouterKey("sk-or-v1-test")
-        settings.setup = .cloudFlash
-        XCTAssertTrue(settings.effectiveBackup, "Cloud Flash has a backup")
     }
 
     func testPolishRunsWhereTheSpeechModelRuns() {
@@ -248,12 +238,12 @@ final class SettingsUITests: XCTestCase {
         settings.setup = .cloudFlash  // online: Offline decides commands on this Mac, with no key
         let hosted = host(settings)
         XCTAssertEqual(hosted.element(id: "setting.Command mode")?.isEnabled, true)
-        XCTAssertFalse(settings.commandModeOn)
+        XCTAssertFalse(settings.canDecideCommands)
         XCTAssertTrue(hosted.allText.contains("Needs the cloud API key"))
         XCTAssertNotNil(hosted.element(id: "badge.Command mode"), "says it's online, not on-device")
         settings.setOpenRouterKey("test-key")
         spinRunLoop(0.1)
-        XCTAssertTrue(settings.commandModeOn)
+        XCTAssertTrue(settings.canDecideCommands)
         XCTAssertFalse(hosted.allText.contains("Needs the cloud API key"))
         settings.mouseEnterButton = .off
         hosted.settle()

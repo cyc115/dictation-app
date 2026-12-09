@@ -60,7 +60,7 @@ final class UsageLogTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "commandMode"))
         XCTAssertNil(defaults.object(forKey: "streamWhileSpeaking"))
         settings.setOpenRouterKey("test-key")
-        XCTAssertTrue(settings.commandModeOn, "on, whatever the old switch said")
+        XCTAssertTrue(settings.canDecideCommands, "on, whatever the old switch said")
     }
 
     func testTheSnapshotHasEverySettingButNotTheKey() {

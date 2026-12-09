@@ -8,7 +8,7 @@ struct ShortcutsSection: View {
     private static let mouseNote = "A mouse button's normal action (e.g. Back) is blocked while assigned."
 
     private var commandDetail: String {
-        var text = settings.commandModeOn
+        var text = settings.canDecideCommands
             ? "While dictating, it stops, pastes and presses Return — dictate and send in one go. Otherwise it starts a command (Commands, below); press it twice to just press Return."
             : "Presses Return. While dictating, it stops, pastes and then presses Return — dictate and send in one go."
         if settings.commandHotkey != .off && settings.commandHotkey == settings.hotkey {

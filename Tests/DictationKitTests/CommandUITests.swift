@@ -166,7 +166,7 @@ final class CommandUITests: XCTestCase {
         let services = makeServices(self)
         services.settings.setup = .cloudFlash  // online, no key (Offline would decide on this Mac)
         let (hosted, _, _) = try commandsTab([:], services: services, onOpenSettings: { opened += 1 })
-        XCTAssertFalse(services.settings.commandModeOn)
+        XCTAssertFalse(services.settings.canDecideCommands)
         XCTAssertTrue(hosted.click(try XCTUnwrap(hosted.element(id: "commands.openSettings"))))
         XCTAssertEqual(opened, 1)
     }

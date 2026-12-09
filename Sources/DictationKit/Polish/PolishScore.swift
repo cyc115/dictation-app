@@ -81,7 +81,7 @@ enum PolishScore {
         let out = output.trimmingCharacters(in: .whitespacesAndNewlines)
         let missing = c.must.filter { m in !m.split(separator: "|").contains { contains(out, phrase: String($0)) } }
         let kept = c.mustNot.filter { m in m.split(separator: "|").contains { contains(out, phrase: String($0)) } }
-        let error = (errorRate(reference: c.expected, hypothesis: out) * 1000).rounded() / 1000
+        let error = errorRate(reference: c.expected, hypothesis: out).rounded(places: 3)
         return Check(missing: missing, kept: kept, error: error,
                      passed: !out.isEmpty && missing.isEmpty && kept.isEmpty && error <= maxError)
     }
