@@ -59,7 +59,7 @@ final class AppServices {
                 s.openRouterKey.flatMap { key in
                     vocabulary.reloadIfChanged()
                     return CorrectionSuggester.backend(apiKey: key, setup: s.setup, model: s.correctionModel,
-                                                       vocabulary: vocabulary.vocabulary(enabled: s.vocabularyEnabled), cloud: suggestionCloud)
+                                                       vocabulary: vocabulary.vocabulary(), cloud: suggestionCloud)
                 }
             }
         }, modelName: { [weak settings] in CorrectionSuggester.modelID(settings?.correctionModel ?? "") })

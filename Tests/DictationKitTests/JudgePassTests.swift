@@ -26,7 +26,7 @@ final class JudgePassTests: XCTestCase {
     override func setUp() {
         super.setUp()
         services = makeServices(self)
-        settings.judgeFixes = true
+        settings.learnFromEdits = true
         intake.judgeBackend = { [unowned self] in judge }
         fakes = IdlePassFakes(intake)
         intake.now = { [unowned self] in clock }
@@ -68,7 +68,7 @@ final class JudgePassTests: XCTestCase {
     }
 
     func testNothingWithTheSettingOff() {
-        settings.judgeFixes = false
+        settings.learnFromEdits = false
         correct(five())
         intake.tabShown()
         XCTAssertEqual(intake.batches, 0)
@@ -278,16 +278,16 @@ final class JudgePassTests: XCTestCase {
     func testAnAnswerAfterTheSettingIsTurnedOffIsDropped() {
         correct([five()[0]])
         intake.tabShown()
-        settings.judgeFixes = false
+        settings.learnFromEdits = false
         answer()
         XCTAssertNil(history.entries[0].intake?.changes.first?.verdict)
 
-        settings.judgeFixes = true
+        settings.learnFromEdits = true
         intake.tabShown()
         busy = true
         answer()
         busy = false
-        settings.judgeFixes = false
+        settings.learnFromEdits = false
         intake.runIfIdle()
         XCTAssertNil(history.entries[0].intake?.changes.first?.verdict, "held, then dropped")
     }

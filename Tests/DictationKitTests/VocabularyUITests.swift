@@ -165,16 +165,14 @@ final class VocabularyUITests: XCTestCase {
         XCTAssertFalse(hosted.allText.contains("Seen in your edits"))
     }
 
-    func testSettingsSectionTurnsItOffAndSendsYouToTheTab() throws {
+    func testSettingsSectionSendsYouToTheTab() throws {
         let services = makeServices(self)
         var shown = 0
         let hosted = host(SettingsView(services: services, onShowVocabulary: { shown += 1 }), size: NSSize(width: 640, height: 3400))
-        XCTAssertNotNil(hosted.element(id: "setting.Use vocabulary"))
+        XCTAssertNil(hosted.element(id: "setting.Use vocabulary"), "always on")
         XCTAssertEqual(hosted.element(id: "setting.Hint the on-device speech model")?.isEnabled, true)
         XCTAssertTrue(hosted.click(try XCTUnwrap(hosted.element(id: "setting.Vocabulary"))))
         XCTAssertEqual(shown, 1)
-        XCTAssertTrue(hosted.click(try XCTUnwrap(hosted.element(id: "setting.Use vocabulary"))))
-        XCTAssertFalse(services.settings.vocabularyEnabled)
         XCTAssertFalse(services.settings.vocabularySpeechHint, "off by default (it once wrote the terms instead of the dictation)")
     }
 }

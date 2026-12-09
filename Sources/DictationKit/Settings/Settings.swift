@@ -209,9 +209,6 @@ final class AppSettings: ObservableObject {
     /// `defaults write com.mikechen.DictationApp correctionModel <id>`, or `DictationApp settings set correctionModel <id>`.
     @Setting("correctionModel", default: CorrectionSuggester.defaultModel) var correctionModel: String
     @Setting("aiPolishEnabled", default: false) var polishEnabled: Bool
-    /// Vocabulary (`VocabularyStore`): what the speech model mishears is replaced by your terms, and
-    /// polish is told them. On by default; with no terms it changes nothing.
-    @Setting("vocabularyEnabled", default: true) var vocabularyEnabled: Bool
     /// Also give the 20 most useful terms to the on-device speech models as context words
     /// (`SpeechContext`, `Vocabulary.speechWords`). Off by default: on real recordings (Nov 22,
     /// bench/results/history/README.md) the on-device model once wrote the term list instead of what
@@ -219,14 +216,14 @@ final class AppSettings: ObservableObject {
     /// and each term adds a little wait. When the model writes the list back, `SpeechContext.isEcho`
     /// catches it and `LocalSpeechModel.transcribe` transcribes again without the context.
     @Setting("vocabularySpeechHint", default: false) var vocabularySpeechHint: Bool
-    /// Watch how you edit a dictation right after it's pasted (`EditWatcher`) and keep it as a captured
-    /// fix, waiting in Corrections for your Accept. Off by default: it reads the text box you typed into.
+    /// Learn from my edits: watch how you edit a dictation right after it's pasted (`EditWatcher`) and
+    /// keep it as a captured fix, waiting in Corrections for your Accept; and, on the cloud setups,
+    /// ask a model what each word change of a fix was: misheard, style, a change of mind or unclear
+    /// (`FixJudge`), when the app is idle. Off by default: it reads the text box you typed into, and
+    /// on a cloud setup sends your corrections and captured edits (what the app wrote, what you changed
+    /// it to) to OpenRouter. On a setup that polishes on this Mac nothing is sent (`FixJudge.backend`).
+    /// (It was two switches until 1.0.395; the judge's was `judgeFixes`.)
     @Setting("learnFromEdits", default: false) var learnFromEdits: Bool
-    /// Ask a model what each word change of a fix was: misheard, style, a change of mind or unclear
-    /// (`FixJudge`), when the app is idle. Off by default: it sends your corrections and captured
-    /// edits (what the app wrote, what you changed it to) to OpenRouter. Cloud setups only: on one that
-    /// polishes on this Mac nothing is sent (`FixJudge.backend`).
-    @Setting("judgeFixes", default: false) var judgeFixes: Bool
     /// The OpenRouter model that judges fixes on the cloud setups; blank is the default. No Settings row: `DictationApp settings set judgeModel <id>`.
     @Setting("judgeModel", default: FixJudge.defaultModel) var judgeModel: String
     /// A term fixed in this many different dictations is learned (`VocabularyIntake`). No Settings
@@ -243,20 +240,13 @@ final class AppSettings: ObservableObject {
     @Setting("showInDock", default: false) var showInDock: Bool
     /// Save each dictation's audio and transcript on this Mac, for benchmarks (RecordingArchive).
     @Setting("keepRecordings", default: false) var keepRecordings: Bool
-    /// Also ask a faster model when the cloud model is slow (AdaptiveBackup). On by default:
-    /// in an interleaved run it cut Cloud Flash's p95 from 9.35 s to 1.20 s (bench/README.md).
-    @Setting("backupWhenSlow", default: true) var backupWhenSlow: Bool
-    /// Home also shows recent dictations' waits, model by model (RecentLatencyView). Off by default:
-    /// it's for finding a slow model, not something most people need.
-    @Setting("showDetailedAnalytics", default: false) var showDetailedAnalytics: Bool
-    /// Experimental: text that arrives after you've switched away goes back to the box you dictated
-    /// into, then you're brought back (`GoBack`). On by default.
-    @Setting("pasteWhereDictated", default: true) var pasteWhereDictated: Bool
-    /// Experimental: every command is decided on this Mac by Perplexity's Decider (`LocalDecider`),
-    /// never online, whatever `commandModel` says. Off by default.
-    @Setting("localCommandDecider", default: false) var localCommandDecider: Bool
+    /// Commands are decided the way the mode in use works: on this Mac by Perplexity's Decider
+    /// (`LocalDecider`) in Offline (chosen, or standing in for lack of internet), else online by
+    /// `commandModel`. (Until 1.0.395 a switch, `localCommandDecider`.)
+    /// Read on the main thread, like every user of settings.
+    var decidesCommandsLocally: Bool { MainActor.assumeIsolated { !effectiveSetup.needsNetwork } }
     /// The model that decides commands now.
-    var commandDecider: String { localCommandDecider ? LocalDecider.name : commandModel }
+    var commandDecider: String { decidesCommandsLocally ? LocalDecider.name : commandModel }
     /// Experimental: which model the On-device setup hears you with: Qwen3-ASR 1.7B (the default),
     /// Cohere Transcribe 2 Nano, or Nano routed to Qwen when it hears Chinese (`OnDeviceSpeech`).
     @Setting("onDeviceSpeech", default: .qwen) var onDeviceSpeech: OnDeviceSpeech
@@ -318,7 +308,12 @@ final class AppSettings: ObservableObject {
     /// "Mouse button for Enter" was an on/off switch beside the button; off is now the button set to None.
     private static func migrate(_ defaults: UserDefaults) {
         // Command mode lost its switch: it's always on. And settings no build reads any more.
-        for gone in ["commandMode", "experimentalBackupWhenSlow", "streamWhileSpeaking"] { defaults.removeObject(forKey: gone) }
+        // 1.0.395's simpler Settings: these are always on, follow the mode, or joined Learn from my edits.
+        if defaults.bool(forKey: "judgeFixes") { defaults.set(true, forKey: "learnFromEdits") }
+        for gone in ["commandMode", "experimentalBackupWhenSlow", "streamWhileSpeaking", "vocabularyEnabled", "judgeFixes",
+                     "backupWhenSlow", "showDetailedAnalytics", "pasteWhereDictated", "localCommandDecider"] {
+            defaults.removeObject(forKey: gone)
+        }
         // The experimental Cohere Nano switch became a choice: on is "Nano only".
         if let nano = defaults.object(forKey: "cohereNano") as? Bool {
             if nano, defaults.object(forKey: "onDeviceSpeech") == nil { defaults.set(OnDeviceSpeech.nano.rawValue, forKey: "onDeviceSpeech") }
@@ -360,7 +355,7 @@ final class AppSettings: ObservableObject {
     /// command, so without the API key (and without the local decider) the Enter button just presses Return.
     var commandModeOn: Bool { canDecideCommands }
     /// A command can be decided: online with the key, or on this Mac without one.
-    var canDecideCommands: Bool { hasOpenRouterKey || localCommandDecider }
+    var canDecideCommands: Bool { hasOpenRouterKey || decidesCommandsLocally }
 
     /// The built-in commands you switched on or off in the Commands tab, by name. Your choices, not
     /// just the ones turned off: a built-in you never touched is as it ships (`Command.defaultOn`).
@@ -398,8 +393,9 @@ final class AppSettings: ObservableObject {
         onChange?()
     }
 
-    /// "Backup model when slow" only when it's on and the setup has a backup.
-    var effectiveBackup: Bool { backupWhenSlow && setup.backup != nil }
+    /// A slow cloud model gets a faster backup (AdaptiveBackup) whenever the setup has one: always on
+    /// since 1.0.395 (it cut Cloud Flash's p95 from 9.35 s to 1.20 s, bench/README.md).
+    var effectiveBackup: Bool { setup.backup != nil }
 
     /// Mirrors macOS's login-item state; change it with setLaunchAtLogin(_:).
     @Published private(set) var launchAtLogin = false

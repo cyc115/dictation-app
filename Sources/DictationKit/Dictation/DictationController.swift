@@ -185,7 +185,7 @@ final class DictationController {
         }
         // A command-line change since the last dictation counts (the file is only read if it changed).
         vocabulary.reloadIfChanged()
-        let terms = kind.usesVocabulary ? vocabulary.vocabulary(enabled: settings.vocabularyEnabled) : .none
+        let terms = kind.usesVocabulary ? vocabulary.vocabulary() : .none
         // A command's words, so a short one isn't misheard; plain dictation gets your terms, if
         // that's on and the engine can take them.
         engine.context = kind == .command ? commandMode.speechContext()
@@ -310,7 +310,7 @@ final class DictationController {
         let delivery = Delivery(send: send)
         let kind = dictation.kind
         // Where the text goes, saved now in case you move on before it arrives.
-        let target = kind == .text && settings.pasteWhereDictated ? goBack.current() : nil
+        let target = kind == .text ? goBack.current() : nil
         if kind.canBeSent { lastDelivery = delivery }
         // Cloud models transcribe after you stop: keep the pill up ("working") until text arrives.
         // A command keeps it up until it has run.
@@ -389,7 +389,7 @@ final class DictationController {
     /// Picks and runs the command `said` asks for, then shows how it went.
     private func runCommand(_ said: String, delivery: Delivery) {
         // Decided on this Mac, a command needs no key (only "create" does, and says so).
-        guard !said.isEmpty, let key = settings.openRouterKey ?? (settings.localCommandDecider ? "" : nil) else {
+        guard !said.isEmpty, let key = settings.openRouterKey ?? (settings.decidesCommandsLocally ? "" : nil) else {
             overlay.hideUnlessMessage()
             return finished(delivery)
         }

@@ -270,7 +270,7 @@ final class FixJudgeTests: XCTestCase {
     /// the rules count), even with a key and the setting on.
     func testTheJudgeNeedsACloudSetup() throws {
         let settings = makeSettings(self)
-        settings.judgeFixes = true
+        settings.learnFromEdits = true
         settings.setOpenRouterKey("sk-test")
         settings.setup = .onDevice
         XCTAssertNil(FixJudge.backend(settings: settings), "On-device: no judge, even with a key")

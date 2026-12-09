@@ -163,7 +163,9 @@ final class CommandUITests: XCTestCase {
 
     func testWithoutTheKeyTheTabSaysWhereToAddIt() throws {
         var opened = 0
-        let (hosted, _, services) = try commandsTab([:], onOpenSettings: { opened += 1 })
+        let services = makeServices(self)
+        services.settings.setup = .cloudFlash  // online, no key (Offline would decide on this Mac)
+        let (hosted, _, _) = try commandsTab([:], services: services, onOpenSettings: { opened += 1 })
         XCTAssertFalse(services.settings.commandModeOn)
         XCTAssertTrue(hosted.click(try XCTUnwrap(hosted.element(id: "commands.openSettings"))))
         XCTAssertEqual(opened, 1)

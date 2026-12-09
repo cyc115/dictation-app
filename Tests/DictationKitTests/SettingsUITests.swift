@@ -14,10 +14,9 @@ final class SettingsUITests: XCTestCase {
         let hosted = host(makeSettings(self))
         for title in ["Appearance", "Launch app at login", "Show app in Dock", "Microphone",
                       "Interaction sounds", "Mute when dictating", "Dictate", "Dictate.key", "Dictate.mouse",
-                      "Activation", "AI polish", "Model", "On-device model", "Keep history", "Keep recordings",
-                      "Backup model when slow", "Pause in these apps", "Show detailed analytics",
-                      "Command & Enter.key", "Command & Enter.mouse", "Command mode",
-                      "Paste where you dictated", "Decide commands on this Mac", "Check for updates automatically"] {
+                      "Activation", "AI polish", "Model", "On-device model", "On-device speech", "Keep history", "Keep recordings",
+                      "Pause in these apps", "Command & Enter.key", "Command & Enter.mouse", "Command mode",
+                      "Learn from my edits"] {
             XCTAssertNotNil(hosted.element(id: "setting." + title), "missing control: \(title)")
         }
     }
@@ -41,32 +40,39 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(hosted.allText.contains("Edits watched, by app"), hosted.allText)
     }
 
-    /// Ask a model about my fixes: off by default; a cloud setup's to turn on, saying captured edits
-    /// still wait for Accept. On On-device it's unavailable, can't be turned on, and shows off even
-    /// when it was left on (kept for when you switch back).
-    func testAskAModelAboutMyFixesNeedsACloudSetup() throws {
-        let defaults = makeDefaults(self)
-        let settings = makeSettings(self, defaults: defaults)
+    /// Learn from my edits is one switch: on a cloud setup it also asks the judge (and says so, with
+    /// the online badge); on Offline it sends nothing.
+    func testLearnFromMyEditsAsksTheJudgeOnlyOnCloudSetups() throws {
+        let settings = makeSettings(self)
         settings.setup = .onDevice
         let hosted = host(settings)
-        let row = try XCTUnwrap(hosted.element(id: "setting.Ask a model about my fixes"))
-        XCTAssertEqual(row.isEnabled, false, "unavailable on On-device")
-        XCTAssertEqual(row.value, "0")
-        hosted.click(row)
-        XCTAssertFalse(settings.judgeFixes, "can't be turned on there")
-
+        XCTAssertNil(hosted.element(id: "setting.Ask a model about my fixes"), "merged into Learn from my edits")
+        XCTAssertNil(hosted.element(id: "badge.Learn from my edits"), "Offline sends nothing")
+        XCTAssertTrue(hosted.allText.contains("nothing is sent"))
         settings.setup = .cloudFlash
         hosted.settle()
-        XCTAssertNotEqual(hosted.element(id: "setting.Ask a model about my fixes")?.isEnabled, false, "a cloud setup's to turn on")
+        XCTAssertNotNil(hosted.element(id: "badge.Learn from my edits"))
         XCTAssertTrue(hosted.allText.contains("still wait for your Accept"), "the rule it can't change: \(hosted.allText)")
-        XCTAssertTrue(hosted.click(try XCTUnwrap(hosted.element(id: "setting.Ask a model about my fixes"))))
-        XCTAssertTrue(makeSettings(self, defaults: defaults).judgeFixes, "saved")
-        XCTAssertEqual(hosted.element(id: "setting.Ask a model about my fixes")?.value, "1")
+    }
 
-        settings.setup = .onDevice
-        hosted.settle()
-        XCTAssertEqual(hosted.element(id: "setting.Ask a model about my fixes")?.value, "0", "left on, but shows off where it can't run")
-        XCTAssertTrue(settings.judgeFixes, "kept for a cloud setup")
+    /// 1.0.395's simpler Settings: the judge's old switch carries over into Learn from my edits, and the
+    /// switches that became always on (or follow the mode) are gone from Settings and the command line.
+    func testRemovedSwitchesAreGoneAndTheJudgesCarriesOver() {
+        let defaults = makeDefaults(self)
+        defaults.set(true, forKey: "judgeFixes")
+        defaults.set(false, forKey: "backupWhenSlow")
+        defaults.set(false, forKey: "pasteWhereDictated")
+        let settings = makeSettings(self, defaults: defaults)
+        XCTAssertTrue(settings.learnFromEdits)
+        for gone in ["judgeFixes", "backupWhenSlow", "pasteWhereDictated", "vocabularyEnabled", "showDetailedAnalytics", "localCommandDecider"] {
+            XCTAssertNil(defaults.object(forKey: gone), gone)
+            XCTAssertNil(settings.entries.first { $0.name == gone }, gone)
+        }
+        let hosted = host(settings)
+        for title in ["Use vocabulary", "Backup model when slow", "Show detailed analytics", "Paste where you dictated",
+                      "Decide commands on this Mac", "Check for updates automatically", "Recordings folder"] {
+            XCTAssertNil(hosted.element(id: "setting." + title), title)
+        }
     }
 
     func testTogglesChangeAndPersistSettings() {
@@ -77,11 +83,9 @@ final class SettingsUITests: XCTestCase {
                               ("Mute when dictating", { settings.muteWhileDictating }),
                               ("Show app in Dock", { settings.showInDock }),
                               ("AI polish", { settings.polishEnabled }),
-                              ("Keep recordings", { settings.keepRecordings }),
-                              ("Show detailed analytics", { settings.showDetailedAnalytics }),
-                              ("Paste where you dictated", { settings.pasteWhereDictated })] as [(String, () -> Bool)] {
+                              ("keepRecordings", { settings.keepRecordings })] as [(String, () -> Bool)] {
             let before = read()
-            guard let toggle = hosted.element(id: "setting." + title) else { XCTFail("no \(title)"); continue }
+            guard let toggle = hosted.element(id: "setting." + title) ?? hosted.element(id: "settings." + title) else { XCTFail("no \(title)"); continue }
             XCTAssertTrue(hosted.click(toggle), "\(title) not clickable")
             XCTAssertEqual(read(), !before, "\(title) did not flip")
         }
@@ -91,22 +95,27 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(reloaded.showInDock)
         XCTAssertTrue(reloaded.polishEnabled)
         XCTAssertTrue(reloaded.keepRecordings)
-        XCTAssertTrue(reloaded.showDetailedAnalytics)
-        XCTAssertFalse(reloaded.pasteWhereDictated, "on by default")
     }
 
-    /// Turning on "Decide commands on this Mac" shows whether Decider is ready, and the way to get it.
-    func testDecidingOnThisMacShowsDecidersStatus() {
-        let defaults = makeDefaults(self)
-        let settings = makeSettings(self, defaults: defaults)
+    /// Commands follow the mode: in Offline, Decider decides them on this Mac (no key needed) and
+    /// Settings shows whether it's ready; Online and Max Speed decide them in the cloud.
+    func testOfflineDecidesCommandsOnThisMacAndShowsDecidersStatus() {
+        let settings = makeSettings(self)
+        settings.setOpenRouterKey("test-key")
+        settings.setup = .cloudFlash
         let hosted = host(settings)
+        XCTAssertFalse(settings.decidesCommandsLocally)
+        XCTAssertEqual(settings.commandDecider, settings.commandModel)
         XCTAssertNil(hosted.element(id: "setting.Decider"))
-        guard let toggle = hosted.element(id: "setting.Decide commands on this Mac") else { return XCTFail("no toggle") }
-        XCTAssertTrue(hosted.click(toggle))
+        settings.setup = .onDevice
         hosted.settle()
-        XCTAssertTrue(settings.localCommandDecider)
-        XCTAssertTrue(makeSettings(self, defaults: defaults).localCommandDecider, "remembered")
+        XCTAssertTrue(settings.decidesCommandsLocally)
+        XCTAssertEqual(settings.commandDecider, LocalDecider.name)
         XCTAssertNotNil(hosted.element(id: "setting.Decider"))
+        settings.setOpenRouterKey(nil)
+        XCTAssertTrue(settings.commandModeOn, "Offline needs no key")
+        settings.setup = .maxSpeed
+        XCTAssertFalse(settings.decidesCommandsLocally, "Max Speed: cloud polish and cloud commands")
     }
 
     /// Not installed: "Get Decider…" opens its download (in the browser), "About" its page; installed
@@ -134,14 +143,15 @@ final class SettingsUITests: XCTestCase {
         XCTAssertNil(button("Open Decider", in: ready))
     }
 
+    /// Keep recordings and its folder are one row: Show in Finder appears beside the switch once it's on.
     func testRecordingsFolderOnlyShownWhileKeepingRecordings() {
         let settings = makeSettings(self)
         let hosted = host(settings)
-        XCTAssertNil(hosted.element(id: "setting.Recordings folder"))
-        guard let toggle = hosted.element(id: "setting.Keep recordings") else { return XCTFail("no toggle") }
+        XCTAssertNil(hosted.element(id: "settings.recordingsFolder"))
+        guard let toggle = hosted.element(id: "settings.keepRecordings") else { return XCTFail("no toggle") }
         XCTAssertTrue(hosted.click(toggle))
         hosted.settle()
-        XCTAssertNotNil(hosted.element(id: "setting.Recordings folder"))
+        XCTAssertNotNil(hosted.element(id: "settings.recordingsFolder"))
     }
 
     func testKeepHistoryLivesInSettings() {
@@ -154,36 +164,14 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(HistoryStore(fileURL: makeTempURL(self), defaults: defaults).retention, .days30, "remembered")
     }
 
-    func testBackupModelForCloudModelsOnByDefaultAndPersists() {
-        let defaults = makeDefaults(self)
-        let settings = makeSettings(self, defaults: defaults)
-        XCTAssertTrue(settings.backupWhenSlow, "on by default")
-        let hosted = host(settings)
-        let id = "setting.Backup model when slow"
-        XCTAssertEqual(hosted.element(id: id)?.isEnabled, false,
-                       "On-device has no backup")
-
+    /// The backup model is always on, wherever the setup has one.
+    func testBackupModelIsAlwaysOnForSetupsThatHaveOne() {
+        let settings = makeSettings(self)
+        settings.setup = .onDevice
+        XCTAssertFalse(settings.effectiveBackup, "Offline has no backup")
         settings.setOpenRouterKey("sk-or-v1-test")
         settings.setup = .cloudFlash
-        hosted.settle()
-        XCTAssertTrue(settings.effectiveBackup)
-        guard let toggle = hosted.element(id: id) else { return XCTFail("no toggle") }
-        XCTAssertTrue(hosted.click(toggle))
-        XCTAssertFalse(settings.backupWhenSlow)
-        XCTAssertFalse(makeSettings(self, defaults: defaults).backupWhenSlow,
-                       "turning it off is remembered")
-        XCTAssertTrue(hosted.click(toggle))
-
-        settings.setup = .cloudFlash
-        hosted.settle()
         XCTAssertTrue(settings.effectiveBackup, "Cloud Flash has a backup")
-        XCTAssertEqual(hosted.element(id: id)?.isEnabled, true)
-
-        settings.setup = .onDevice
-        hosted.settle()
-        XCTAssertFalse(settings.effectiveBackup)
-        XCTAssertEqual(hosted.element(id: id)?.value, "0", "unavailable toggle shows off")
-        XCTAssertTrue(settings.backupWhenSlow, "the saved choice is kept")
     }
 
     func testPolishRunsWhereTheSpeechModelRuns() {
@@ -260,6 +248,7 @@ final class SettingsUITests: XCTestCase {
     /// Commands tab button) is never greyed out; without the key it says what's missing.
     func testCommandModeIsOnWithTheKeyAndHasNoSwitch() {
         let settings = makeSettings(self)
+        settings.setup = .cloudFlash  // online: Offline decides commands on this Mac, with no key
         let hosted = host(settings)
         XCTAssertEqual(hosted.element(id: "setting.Command mode")?.isEnabled, true)
         XCTAssertFalse(settings.commandModeOn)

@@ -176,7 +176,6 @@ final class DictationControllerTests: XCTestCase {
     /// about the character before the cursor instead of looking it up a third time.
     func testThePasteAsksTheTextBoxItAlreadyFound() {
         let controller = makeController()
-        settings.pasteWhereDictated = true
         let where_ = controller.goBack.current
         var lookedUp = 0
         controller.goBack.current = { lookedUp += 1; return where_() }
@@ -393,12 +392,13 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertEqual(decided.events, ["prepare"])
     }
 
-    /// Settings › Experimental › Decide commands on this Mac: command mode works with no key, and
-    /// every command goes to the local decider, never Jev (or the commandModel setting's model).
-    func testTheLocalDeciderDecidesEveryCommandWithoutAKey() {
+    /// Offline decides commands on this Mac: command mode works with no key, and every command goes
+    /// to the local decider, never Jev (or the commandModel setting's model). An online mode without
+    /// the key has no command mode.
+    func testOfflineDecidesEveryCommandLocallyWithoutAKey() {
         let controller = makeController()
+        settings.setup = .onDevice
         settings.commandModel = "deepseek/deepseek-v4.1-flash"
-        settings.localCommandDecider = true
         var models: [String] = []
         commands.makeDecider = { [unowned self] model, _ in models.append(model); return FakeDecider(decision: decision, log: decided) }
         controller.enter()
@@ -407,13 +407,14 @@ final class DictationControllerTests: XCTestCase {
         waitUntil { !controller.isBusy }
         XCTAssertEqual(ran, ["volume -10"])
         XCTAssertEqual(models, ["local", "local"], "readied and asked: the local one only")
-        settings.localCommandDecider = false
-        XCTAssertFalse(settings.commandModeOn, "off again: no key")
+        settings.setup = .cloudFlash
+        XCTAssertFalse(settings.commandModeOn, "online, no key")
     }
 
-    /// Without the API key command mode is off: the Enter button just presses Return, no reminder.
+    /// Online without the API key command mode is off: the Enter button just presses Return, no reminder.
     func testWithoutTheAPIKeyEnterJustPressesReturn() {
         let controller = makeController()
+        settings.setup = .cloudFlash
         var missing = 0
         controller.onMissingKey = { _ in missing += 1 }
         controller.enter()
@@ -519,16 +520,6 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertEqual(desk.log, [])
     }
 
-    func testOffPastesWhereYouAre() {
-        let controller = makeController()
-        settings.pasteWhereDictated = false
-        controller.start()
-        controller.enter()
-        desk.moveTo(FakeDesk.notes)
-        waitUntil { !controller.isBusy && keys.count == 2 }
-        XCTAssertEqual(desk.log, [])
-    }
-
     /// The box is gone: nothing pasted or sent, and the pill says the text is on the clipboard.
     func testCantGetBackSaysSo() {
         let controller = makeController()
@@ -618,7 +609,7 @@ final class DictationControllerTests: XCTestCase {
     func testTheEnterButtonEndsTheWatch() {
         let controller = makeController()
         let (watcher, _) = watchEdits(controller)
-        settings.setOpenRouterKey(nil)  // no key, no command mode
+        settings.setup = .cloudFlash  // online with no key: no command mode
         controller.start()
         controller.stop()
         waitUntil { !controller.isBusy }
@@ -684,7 +675,7 @@ final class DictationControllerTests: XCTestCase {
 
     func testEnterWhileIdleJustPressesReturnWithoutAWayToDecideCommands() {
         let controller = makeController()
-        settings.setOpenRouterKey(nil)  // no key, no command mode
+        settings.setup = .cloudFlash  // online with no key: no command mode
         controller.enter()
         XCTAssertEqual(keys, ["return"])
         XCTAssertFalse(controller.isBusy)
@@ -712,7 +703,7 @@ final class DictationControllerTests: XCTestCase {
 
     func testEnterAfterAStopWaitsForTheTextThenSends() {
         let controller = makeController()
-        settings.setOpenRouterKey(nil)  // no key, no command mode: Enter with nothing in progress is a plain Return
+        settings.setup = .cloudFlash  // online with no key, no command mode: Enter with nothing in progress is a plain Return
         controller.start()
         controller.stop()
         controller.enter()  // text still on the way
@@ -737,7 +728,7 @@ final class DictationControllerTests: XCTestCase {
 
     func testEnterSendsNothingWhenNothingWasHeard() {
         let controller = makeController()
-        settings.setOpenRouterKey(nil)  // no key, no command mode: Enter with nothing in progress is a plain Return
+        settings.setup = .cloudFlash  // online with no key, no command mode: Enter with nothing in progress is a plain Return
         engine.text = "  "
         controller.start()
         controller.enter()
@@ -855,7 +846,7 @@ final class DictationControllerTests: XCTestCase {
         settings.setOpenRouterKey("sk-test")
         vocabulary.add(term: "Off", heardAs: ["of"])
         vocabulary.setEnabled(false, for: vocabulary.entries[0].id)
-        let empty = vocabulary.vocabulary(enabled: settings.vocabularyEnabled)
+        let empty = vocabulary.vocabulary()
         let service = controller.makePolish(.cloudFlash, empty)
         let main = try XCTUnwrap(service.backend as? OpenRouterPolish)
         let backup = try XCTUnwrap(service.backup as? OpenRouterPolish)
@@ -935,18 +926,6 @@ final class DictationControllerTests: XCTestCase {
         waitUntil { !controller.isBusy }
         XCTAssertEqual(keys, ["paste:ask Claude", "history", "uses"])
         XCTAssertEqual(vocabulary.entries.first?.uses, 1)
-    }
-
-    func testUseVocabularyOffChangesNothing() {
-        let controller = makeController()
-        vocabulary.add(term: "Claude", heardAs: ["cloud"])
-        settings.vocabularyEnabled = false
-        engine.text = "ask cloud"
-        controller.start()
-        controller.stop()
-        waitUntil { !controller.isBusy }
-        XCTAssertEqual(pasted, ["ask cloud"])
-        XCTAssertEqual(vocabulary.entries.first?.uses, 0)
     }
 
     /// `DictationApp vocabulary add` while the app runs: the next dictation has it.

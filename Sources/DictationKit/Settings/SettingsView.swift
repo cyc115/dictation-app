@@ -30,7 +30,6 @@ struct SettingsView: View {
             VocabularySection(settings: settings, editStats: services.editWatcher.stats, onShowVocabulary: onShowVocabulary)
             HistorySection(settings: settings, history: services.history, archive: services.archive)
             UpdatesSection(updates: services.updates)
-            ExperimentalSection(settings: settings)
         }
         .formStyle(.grouped)
         .onTabShown {

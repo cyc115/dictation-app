@@ -131,11 +131,11 @@ final class RecentLatencyTests: XCTestCase {
 
     // MARK: UI
 
-    func testOffByDefaultAndTheSwitchShowsItOnHome() {
+    /// Home always shows recent dictations' waits (no switch since 1.0.395).
+    func testHomeShowsTheRecentWaits() {
         let settings = makeSettings(self)
-        XCTAssertFalse(settings.showDetailedAnalytics)
         let selection = TabSelection()
-        selection.tab = .settings
+        selection.tab = .home
         let history = makeHistory(self)
         Self.tonight.reversed().forEach { e in
             history.add(text: e.text, duration: e.duration, transcribeSeconds: e.transcribeSeconds, polishSeconds: e.polishSeconds,
@@ -143,25 +143,11 @@ final class RecentLatencyTests: XCTestCase {
         }
         let hosted = host(MainView(selection: selection, services: makeServices(self, settings: settings, history: history)),
                           size: NSSize(width: 860, height: 2800))
-        selection.tab = .home
         hosted.settle()
         XCTAssertNotNil(hosted.element(id: "insights.breakdown"))
-        XCTAssertNil(hosted.element(id: "recent"), "hidden until turned on")
-
-        selection.tab = .settings
-        hosted.settle()
-        guard let toggle = hosted.element(id: "setting.Show detailed analytics") else { return XCTFail("no switch") }
-        XCTAssertTrue(hosted.click(toggle))
-        XCTAssertTrue(settings.showDetailedAnalytics)
-        selection.tab = .home
-        hosted.settle()
         XCTAssertNotNil(hosted.element(id: "recent"))
         XCTAssertEqual(hosted.elements(id: "recent.row").count, 11, "the last 30 minutes")
         XCTAssertEqual(hosted.elements(id: "recent.model").count, 4)
-
-        settings.showDetailedAnalytics = false
-        hosted.settle()
-        XCTAssertNil(hosted.element(id: "recent"))
     }
 
     func testWindowPickerChangesTheRows() throws {

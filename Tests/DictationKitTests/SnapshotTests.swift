@@ -357,7 +357,7 @@ final class SnapshotTests: XCTestCase {
     func testVocabularySectionOnDevice() {
         let settings = makeSettings(self)
         settings.setup = .onDevice
-        settings.judgeFixes = true
+        settings.learnFromEdits = true
         settings.setOpenRouterKey("sk-test")
         let view = Form { VocabularySection(settings: settings, editStats: EditWatchStats(fileURL: makeTempURL(self, "edit-watch.json"))) }
             .formStyle(.grouped)

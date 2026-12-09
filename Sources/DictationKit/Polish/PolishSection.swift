@@ -15,7 +15,7 @@ struct PolishSection: View {
     private var builtInScore: Int? {
         let setup = settings.setup.id, prompt = builtInPrompt
         let measured = settings.learned.measurement(setup: setup, prompt: prompt,
-                                                    vocabulary: vocabulary.fingerprint(enabled: settings.vocabularyEnabled))?.mine
+                                                    vocabulary: vocabulary.fingerprint())?.mine
             ?? settings.learned.versions(for: setup).last { $0.basedOn == prompt }?.score.mineBefore
         return measured.map { Int($0.rounded()) }
     }
