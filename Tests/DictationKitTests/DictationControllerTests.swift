@@ -71,9 +71,10 @@ final class DictationControllerTests: XCTestCase {
     private var askedFields: [AXUIElement?] = []
 
     /// `realEngines`: the app's own engine choice instead of `engine`.
-    private func makeController(realEngines: Bool = false, overlay: OverlayWindow? = nil) -> DictationController {
+    private func makeController(realEngines: Bool = false, overlay: OverlayWindow? = nil,
+                                localModel: LocalSpeechModel? = nil) -> DictationController {
         let overlay = overlay ?? makeOverlay(fixedScale: true)
-        settings = makeSettings(self)
+        settings = makeSettings(self, localModel: localModel)
         settings.interactionSounds = false
         history = makeHistory(self)
         vocabulary = makeVocabulary(self)
@@ -138,7 +139,9 @@ final class DictationControllerTests: XCTestCase {
 
     /// No internet: an Online dictation is heard and polished by Offline, and History says Offline.
     func testWithoutInternetHistoryRecordsTheModeUsed() {
-        let controller = makeController()
+        let onDisk = FakeSpeechRuntime()
+        onDisk.directory = URL(fileURLWithPath: "/tmp/fake-model")  // Offline's model is downloaded
+        let controller = makeController(localModel: MainActor.assumeIsolated { LocalSpeechModel(repo: "test/qwen", runtime: onDisk) })
         var asked: [String] = []
         controller.makeEngine = { [unowned self] setup in asked.append(setup.id); return engine }
         settings.setOpenRouterKey("sk-or-v1-test")

@@ -176,7 +176,7 @@ final class DictationController {
         guard !dictating else { return }
         editWatcher?.endNow()  // the last dictation's watch ends on what it has; no read here
         // Without internet, a mode that needs it dictates with Offline (and History records Offline).
-        let setup = settings.effectiveSetup
+        let setup = MainActor.assumeIsolated { settings.effectiveSetup }
         guard let engine = makeEngine(setup) else {
             overlay.show(.plain("Add your cloud API key in Settings to use \(setup.title)", seconds: 4))
             return onMissingKey(setup)

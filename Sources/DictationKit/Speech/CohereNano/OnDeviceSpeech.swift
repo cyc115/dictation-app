@@ -1,7 +1,7 @@
 import Foundation
 
-/// Experimental (Settings › Experimental › On-device speech): which model the On-device setup hears
-/// you with. Only the On-device setup's Qwen3-ASR 1.7B is swapped (also in a custom setup that names
+/// Experimental (Settings › Experimental › On-device speech): which model the Offline mode hears
+/// you with. Only Offline's Qwen3-ASR 1.7B is swapped (also in a custom setup that names
 /// that same repo); any other model stays as it is.
 enum OnDeviceSpeech: String, CaseIterable, SettingValue {
     /// Qwen3-ASR 1.7B, as before this setting.

@@ -43,17 +43,33 @@ final class NetworkWatch {
         self.log = log
     }
 
+    /// Seconds offline before it counts: switching Wi-Fi networks or waking from sleep drops the path
+    /// for a moment, and each drop would otherwise load Offline's 2.6 GB model and drop it again.
+    var offlineAfter: TimeInterval = 4
+    private var goingOffline: DispatchWorkItem?
+
     func start() {
         source.start { [weak self] online in
-            guard let self, online != self.settings.networkAvailable else { return }
-            self.settings.networkAvailable = online
-            let setup = self.settings.setup
-            if setup.needsNetwork {
-                self.log.notice(online ? "network: back; dictations use \(setup.title) again"
-                                       : "network: none; \(setup.title) dictations use \(DictationSetup.onDevice.title) until it's back")
-            }
-            self.onChange()
+            guard let self else { return }
+            self.goingOffline?.cancel()
+            self.goingOffline = nil
+            if online { return self.apply(true) }
+            guard self.settings.networkAvailable else { return }
+            let work = DispatchWorkItem { [weak self] in self?.apply(false) }
+            self.goingOffline = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + self.offlineAfter, execute: work)
         }
+    }
+
+    private func apply(_ online: Bool) {
+        guard online != settings.networkAvailable else { return }
+        settings.networkAvailable = online
+        let setup = settings.setup
+        if setup.needsNetwork {
+            log.notice(online ? "network: back; dictations use \(setup.title) again"
+                              : "network: none; \(setup.title) dictations use \(DictationSetup.onDevice.title) until it's back")
+        }
+        onChange()
     }
 }
 

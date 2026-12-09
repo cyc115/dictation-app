@@ -70,11 +70,12 @@ final class ModesTests: XCTestCase {
     }
 
     func testWithoutInternetOnlineDictatesWithOfflineAndBackAgain() {
-        let settings = makeSettings(self)
+        let settings = settingsWithModels()
         settings.setup = .cloudFlash
         let path = FakeNetworkPath()
         var lines: [String] = []
         let watch = NetworkWatch(settings: settings, source: path, log: CloudLog { _, line in lines.append(line) })
+        watch.offlineAfter = 0.05
         var changes = 0
         watch.onChange = { changes += 1 }
         watch.start()
@@ -83,12 +84,15 @@ final class ModesTests: XCTestCase {
         XCTAssertEqual(changes, 0, "online, as assumed")
 
         path.send(false)
+        XCTAssertTrue(settings.networkAvailable, "not at once: a moment's drop isn't counted")
+        waitUntil { !settings.networkAvailable }
         XCTAssertEqual(settings.effectiveSetup.id, "on-device")
         XCTAssertEqual(settings.setup.id, "cloud-flash", "the choice is kept")
         XCTAssertEqual(settings.fallbackStatus, "Online — using Offline (no internet)")
         XCTAssertEqual(changes, 1)
 
         path.send(false)  // the same again: nothing new
+        spinRunLoop(0.1)
         XCTAssertEqual(changes, 1)
 
         path.send(true)
@@ -98,8 +102,35 @@ final class ModesTests: XCTestCase {
         XCTAssertEqual(lines, ["network: none; Online dictations use Offline until it's back", "network: back; dictations use Online again"])
     }
 
+    func testAMomentsDropChangesNothing() {
+        let settings = settingsWithModels()
+        settings.setup = .cloudFlash
+        let path = FakeNetworkPath()
+        let watch = NetworkWatch(settings: settings, source: path, log: CloudLog { _, _ in })
+        watch.offlineAfter = 0.1
+        var changes = 0
+        watch.onChange = { changes += 1 }
+        watch.start()
+        path.send(false)
+        spinRunLoop(0.02)
+        path.send(true)  // Wi-Fi switched networks, or the Mac woke
+        spinRunLoop(0.2)
+        XCTAssertTrue(settings.networkAvailable)
+        XCTAssertEqual(changes, 0, "no model loaded and dropped for it")
+    }
+
+    func testWithoutOfflinesModelOnDiskTheChosenModeStays() {
+        let settings = settingsWithModels(qwenOnDisk: false)
+        settings.setup = .maxSpeed
+        settings.networkAvailable = false
+        XCTAssertEqual(settings.effectiveSetup.id, "max-speed", "Offline can't stand in: its model can't be downloaded now")
+        XCTAssertEqual(settings.fallbackStatus, "Max Speed — no internet, and Offline's model isn't downloaded")
+        settings.setup = .cloudFlash
+        XCTAssertEqual(settings.effectiveSetup.id, "cloud-flash")
+    }
+
     func testOfflineAndMaxSpeedWithoutInternet() {
-        let settings = makeSettings(self)
+        let settings = settingsWithModels()
         settings.networkAvailable = false
         settings.setup = .onDevice
         XCTAssertEqual(settings.effectiveSetup.id, "on-device")
@@ -110,7 +141,7 @@ final class ModesTests: XCTestCase {
     }
 
     func testTheFallbackUsesOfflinesLearnedPrompt() throws {
-        let settings = makeSettings(self)
+        let settings = settingsWithModels()
         settings.setup = .cloudFlash
         settings.networkAvailable = false
         XCTAssertEqual(settings.effectiveSetup, try XCTUnwrap(settings.setups.first { $0.id == "on-device" }),
@@ -118,7 +149,7 @@ final class ModesTests: XCTestCase {
     }
 
     func testSettingsShowsTheFallback() {
-        let settings = makeSettings(self)
+        let settings = settingsWithModels()
         settings.setOpenRouterKey("sk-or-v1-test")
         settings.setup = .cloudFlash
         let hosted = hostSettings(makeServices(self, settings: settings))

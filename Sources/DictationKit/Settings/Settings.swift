@@ -249,15 +249,23 @@ final class AppSettings: ObservableObject {
     /// falls back to Offline (`effectiveSetup`).
     @Published var networkAvailable = true
     /// The mode dictations use: the chosen one (`setup`), or Offline while the chosen one needs the
-    /// internet and there's none. The choice itself stays as it is.
-    var effectiveSetup: DictationSetup {
-        guard setup.needsNetwork, !networkAvailable else { return setup }
+    /// internet and there's none, if Offline's speech model is downloaded (one can't be got
+    /// offline). The choice itself stays as it is.
+    @MainActor var effectiveSetup: DictationSetup {
+        guard setup.needsNetwork, !networkAvailable, offlineModelDownloaded else { return setup }
         return setups.first { $0.id == DictationSetup.onDevice.id } ?? .onDevice
     }
-    /// "Online — using Offline (no internet)" while the fallback is in use; nil otherwise.
-    var fallbackStatus: String? {
-        let using = effectiveSetup
-        return using.id == setup.id ? nil : "\(setup.title) — using \(using.title) (no internet)"
+    /// Offline's speech model is on disk.
+    @MainActor private var offlineModelDownloaded: Bool {
+        DictationSetup.onDevice.localModelID.map { localModel($0).isDownloaded } ?? true
+    }
+    /// While the chosen mode needs the internet and there's none: "Online — using Offline (no
+    /// internet)", or that Offline can't stand in until its model is downloaded; nil otherwise.
+    @MainActor var fallbackStatus: String? {
+        guard setup.needsNetwork, !networkAvailable else { return nil }
+        let offline = DictationSetup.onDevice.title
+        return offlineModelDownloaded ? "\(setup.title) — using \(offline) (no internet)"
+            : "\(setup.title) — no internet, and \(offline)'s model isn't downloaded"
     }
     /// The built-in setups, then the valid ones in `customSetupsFile`, each with its active learned
     /// prompt (`learned`) applied.

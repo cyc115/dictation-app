@@ -16,7 +16,10 @@ struct SpeechModelSection: View {
                         settings.setup = setup
                         if setup.usesCloud && !settings.hasOpenRouterKey { keyDraft = ""; askForKey = true }
                         // First use: downloads the model now, rather than at the first dictation.
-                        if let id = setup.localModelID { settings.localModel(id).prepare(); settings.routeModel(id)?.prepare() }
+                        // (Only for the mode dictations will use: without internet that may be Offline.)
+                        if let id = setup.localModelID, settings.effectiveSetup.id == setup.id, settings.networkAvailable {
+                            settings.localModel(id).prepare(); settings.routeModel(id)?.prepare()
+                        }
                     })) {
                     ForEach(settings.setups) { Text($0.title).tag($0) }
                 }
