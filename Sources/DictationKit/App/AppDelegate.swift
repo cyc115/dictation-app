@@ -38,8 +38,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         settings: settings, overlay: overlay, injector: injector, history: services.history, insights: services.insights,
         archive: services.archive, muter: muter, commandMode: services.commands, vocabulary: services.vocabulary)
     private let relaunch = AppRelaunch()
-    /// Settings › Experimental's Cohere Nano: frees the speech model it replaces.
-    private var nanoSwitch: CohereNanoSwitch?
+    /// Settings › Experimental › On-device speech: frees the speech models a new choice doesn't use.
+    private var nanoSwitch: OnDeviceSpeechSwitch?
     private var bundleWatcher: BundleWatcher?
     private lazy var exclusion = ExclusionWatcher(excluded: settings.excludedApps)
     /// `DictationApp settings set …` from a script.
@@ -51,8 +51,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func preloadLocalModel() {
         guard let id = settings.setup.localModelID else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            let model = self.settings.localModel(id)
-            if model.isDownloaded && !model.onBattery() { model.prepare() }
+            for model in [self.settings.localModel(id)] + (self.settings.routeModel(id).map { [$0] } ?? []) {
+                if model.isDownloaded && !model.onBattery() { model.prepare() }
+            }
         }
     }
 
@@ -78,7 +79,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // go ahead once it pauses, ends or closes.
         dictation.onDictationStart = { [weak self] in self?.services.readAloud.dictationStarted() }
         services.readAloud.onIdle = { [weak self] in self?.relaunch.relaunchIfIdle(); self?.services.updates.relaunchIfIdle() }
-        nanoSwitch = CohereNanoSwitch(settings: settings, isBusy: { [weak self] in self?.dictation.isBusy ?? false })
+        nanoSwitch = OnDeviceSpeechSwitch(settings: settings, isBusy: { [weak self] in self?.dictation.isBusy ?? false })
         settings.onChange = { [weak self] in self?.settingsChanged() }
         settingsCommands = SettingsCommand.observe(settings)
         exclusion.onChange = { [weak self] in self?.updateStatusIcon(); self?.updateMenu() }

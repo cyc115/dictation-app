@@ -17,8 +17,12 @@ struct ExperimentalSection: View {
             if settings.localCommandDecider {
                 LocalDeciderRow(check: checkDecider)
             }
-            SettingRow("Cohere Transcribe Nano for On-device", "Faster, worse on Chinese and mixed speech; no context words.") {
-                Toggle("Cohere Transcribe Nano for On-device", isOn: $settings.cohereNano)
+            SettingRow("On-device speech", OnDeviceSpeech.detail) {
+                Picker("On-device speech", selection: $settings.onDeviceSpeech) {
+                    ForEach(OnDeviceSpeech.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
             }
         } header: {
             Label("Experimental", systemImage: "flask")

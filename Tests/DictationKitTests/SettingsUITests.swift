@@ -221,7 +221,9 @@ final class SettingsUITests: XCTestCase {
         for model in DictationSetup.builtIns {
             settings.setup = model
             hosted.settle()
-            let text = hosted.allText.lowercased()
+            // Experimental › On-device speech names its models on purpose: it's for trying them.
+            let experimental = [OnDeviceSpeech.detail] + OnDeviceSpeech.allCases.map(\.title)
+            let text = experimental.reduce(hosted.allText) { $0.replacingOccurrences(of: $1, with: "") }.lowercased()
             for banned in ["openrouter", "muse", "qwen", "meta", "alibaba", "sk-or"] {
                 XCTAssertFalse(text.contains(banned), "\(model.title): settings mention \(banned)")
             }

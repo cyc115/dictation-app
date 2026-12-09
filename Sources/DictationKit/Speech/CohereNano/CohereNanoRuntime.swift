@@ -2,23 +2,17 @@ import Foundation
 import HuggingFace
 import MLX
 
-/// Experimental (Settings › Experimental › "Cohere Transcribe Nano for On-device"): the On-device
-/// setup's speech model swapped from Qwen3-ASR 1.7B to Cohere Transcribe 2 Nano (450M, Apache 2.0).
-/// About as fast as Python mlx-audio (0.09 s typical on the bench's clips, M1 Max) in a quarter of
-/// the memory (0.6 GB), but worse on Chinese and mixed speech, and it takes no context words.
-/// To remove it: delete this folder and `CohereNanoTests.swift`, then the lines that name
-/// `CohereNano`/`cohereNano` (the setting and `AppSettings.localModel`, the Experimental toggle,
-/// `LocalSpeechModel.named`, `LocalModelRow`'s sizes, `AppDelegate`'s switch) and the MLXNN
-/// product in Package.swift.
+/// Cohere Transcribe 2 Nano (450M, Apache 2.0), for Settings › Experimental › On-device speech
+/// (`OnDeviceSpeech`: Nano only, or Auto route). About as fast as Python mlx-audio (0.09 s typical
+/// on the bench's clips, M1 Max) in a quarter of Qwen's memory (0.6 GB), but worse on Chinese and
+/// mixed speech, and it takes no context words.
+/// To remove it all: delete this folder and `CohereNanoTests.swift`, then the lines that name
+/// `CohereNano`, `OnDeviceSpeech`, `onDeviceSpeech`, `routeTo` or `routedFrom` (the setting, its
+/// migration, `AppSettings.localModel`/`routeModel`, the Experimental picker, `LocalSpeechModel.named`,
+/// `LocalEngine`, `LocalModelRow`'s sizes and second row, `AppDelegate`'s switch, `ModelAnswer` and
+/// `RecordingInfo` and the hover card's note) and the MLXNN product in Package.swift.
 enum CohereNano {
     static let repo = "mlx-community/cohere-transcribe-2.0-nano-8bit"
-
-    /// The speech model to use for a setup's `localModelID`: Nano in place of the On-device setup's
-    /// Qwen 1.7B when the toggle is on (also in a custom setup that names that same repo); any other
-    /// model as it is.
-    static func repo(for id: String, on: Bool) -> String {
-        on && id == DictationSetup.onDevice.localModelID ? repo : id
-    }
 
     static func isNano(_ repo: String) -> Bool { repo == Self.repo }
 

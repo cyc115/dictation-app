@@ -6,6 +6,9 @@ struct RecordingInfo: Codable, Equatable {
     var date: Date
     /// Speech model that heard it, e.g. "apple:en-US" or "openrouter:qwen/qwen3-asr-1.7b".
     var model: String
+    /// On-device Auto route: the model that heard it first and sent it on to `model` (it heard
+    /// Chinese); nil when it wasn't routed.
+    var routedFrom: String?
     /// The model's transcript — nobody has checked it, so correct it before scoring accuracy against it.
     var transcript: String
     var seconds: Double

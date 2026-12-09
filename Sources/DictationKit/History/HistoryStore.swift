@@ -82,6 +82,9 @@ struct ModelAnswer: Codable, Equatable {
     var failures: [Failure]?
     /// No answer was used: every model failed or ran out of time (polish: the raw text was pasted).
     var failed: Bool?
+    /// On-device Auto route: the model that heard it first (Nano) and sent it on to `main` (Qwen),
+    /// because it heard Chinese; nil when it wasn't routed.
+    var routedFrom: String?
 
     /// A request that failed: the model ("mistralai/voxtral-mini-transcribe") and what went wrong.
     struct Failure: Codable, Equatable {

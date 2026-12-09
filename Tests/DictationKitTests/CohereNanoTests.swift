@@ -11,32 +11,56 @@ final class CohereNanoTests: XCTestCase {
 
     // MARK: Setting and model choice
 
-    func testOffByDefaultAndRemembered() {
+    func testQwenByDefaultAndRemembered() {
         let defaults = makeDefaults(self)
         let settings = makeSettings(self, defaults: defaults)
-        XCTAssertFalse(settings.cohereNano)
-        settings.cohereNano = true
-        XCTAssertTrue(makeSettings(self, defaults: defaults).cohereNano)
-        XCTAssertTrue(settings.entries.contains { $0.name == "cohereNano" && $0.isOnOff }, "`DictationApp settings set cohereNano on`")
+        XCTAssertEqual(settings.onDeviceSpeech, .qwen)
+        settings.onDeviceSpeech = .auto
+        XCTAssertEqual(makeSettings(self, defaults: defaults).onDeviceSpeech, .auto)
+        let entry = settings.entries.first { $0.name == "onDeviceSpeech" }
+        XCTAssertEqual(entry?.choices, ["qwen", "nano", "auto"], "`DictationApp settings set onDeviceSpeech auto`")
     }
 
-    func testOffTheOnDeviceSetupKeepsQwen() {
+    func testTheOldNanoSwitchOnBecomesNanoOnly() {
+        let on = makeDefaults(self)
+        on.set(true, forKey: "cohereNano")
+        XCTAssertEqual(makeSettings(self, defaults: on).onDeviceSpeech, .nano)
+        XCTAssertNil(on.object(forKey: "cohereNano"), "migrated once")
+
+        let off = makeDefaults(self)
+        off.set(false, forKey: "cohereNano")
+        XCTAssertEqual(makeSettings(self, defaults: off).onDeviceSpeech, .qwen)
+        XCTAssertNil(off.object(forKey: "cohereNano"))
+    }
+
+    func testQwenOnlyKeepsQwen() {
         let settings = makeSettings(self)
         XCTAssertEqual(settings.localModel(qwen).repo, qwen)
-        XCTAssertEqual(CohereNano.repo(for: qwen, on: false), qwen)
+        XCTAssertNil(settings.routeModel(qwen))
     }
 
-    func testOnTheOnDeviceSetupGetsNano() {
+    func testNanoOnlyGetsNanoAndNoRoute() {
         let settings = makeSettings(self)
-        settings.cohereNano = true
+        settings.onDeviceSpeech = .nano
         XCTAssertEqual(settings.localModel(qwen).repo, "mlx-community/cohere-transcribe-2.0-nano-8bit")
         XCTAssertEqual(settings.localModel(qwen).name, "local:mlx-community/cohere-transcribe-2.0-nano-8bit", "History names it")
+        XCTAssertNil(settings.routeModel(qwen))
     }
 
-    func testOnACustomSetupsModelIsKept() {
+    func testAutoRouteHearsWithNanoAndRoutesToQwen() {
         let settings = makeSettings(self)
-        settings.cohereNano = true
-        XCTAssertEqual(settings.localModel("mlx-community/Qwen3-ASR-0.6B-8bit").repo, "mlx-community/Qwen3-ASR-0.6B-8bit")
+        settings.onDeviceSpeech = .auto
+        XCTAssertEqual(settings.localModel(qwen).repo, CohereNano.repo)
+        XCTAssertEqual(settings.routeModel(qwen)?.repo, qwen)
+    }
+
+    func testACustomSetupsModelIsKept() {
+        let settings = makeSettings(self)
+        for choice in [OnDeviceSpeech.nano, .auto] {
+            settings.onDeviceSpeech = choice
+            XCTAssertEqual(settings.localModel("mlx-community/Qwen3-ASR-0.6B-8bit").repo, "mlx-community/Qwen3-ASR-0.6B-8bit")
+            XCTAssertNil(settings.routeModel("mlx-community/Qwen3-ASR-0.6B-8bit"))
+        }
     }
 
     func testTheAppMakesNanoWithItsOwnRuntime() {
@@ -110,12 +134,12 @@ final class CohereNanoTests: XCTestCase {
 
     func testTurningOnUnloadsQwenAndGetsNanoReady() async throws {
         let settings = settingsWithModels()
-        let switcher = CohereNanoSwitch(settings: settings)
+        let switcher = OnDeviceSpeechSwitch(settings: settings)
         let qwenModel = settings.localModelNamed(qwen)
         try await qwenModel.prepare().value
         XCTAssertEqual(qwenModel.state, .ready)
 
-        settings.cohereNano = true
+        settings.onDeviceSpeech = .nano
         switcher.settingsChanged()
         XCTAssertEqual(qwenModel.state, .onDisk, "Qwen's 2.6 GB given back")
         let nano = settings.localModelNamed(CohereNano.repo)
@@ -127,7 +151,7 @@ final class CohereNanoTests: XCTestCase {
         switcher.settingsChanged()  // another setting changed: nothing happens
         XCTAssertEqual(nano.state, .ready)
 
-        settings.cohereNano = false
+        settings.onDeviceSpeech = .qwen
         switcher.settingsChanged()
         XCTAssertEqual(nano.state, .onDisk, "Nano unloaded when switched back")
         try await qwenModel.prepare().value
@@ -136,21 +160,46 @@ final class CohereNanoTests: XCTestCase {
         XCTAssertEqual(runtimes[CohereNano.repo]?.log.last, "unload")
     }
 
+    func testAutoKeepsBothReadyAndLeavingItFreesTheOneNotUsed() async throws {
+        let settings = settingsWithModels()
+        let switcher = OnDeviceSpeechSwitch(settings: settings)
+        let qwenModel = settings.localModelNamed(qwen), nano = settings.localModelNamed(CohereNano.repo)
+        try await qwenModel.prepare().value
+
+        settings.onDeviceSpeech = .auto
+        switcher.settingsChanged()
+        try await nano.prepare().value
+        try await qwenModel.prepare().value
+        XCTAssertEqual([nano.state, qwenModel.state], [.ready, .ready], "both loaded and warm")
+        XCTAssertEqual(runtimes[qwen]?.log, ["load"], "Qwen kept, not reloaded")
+
+        settings.onDeviceSpeech = .nano
+        switcher.settingsChanged()
+        XCTAssertEqual([nano.state, qwenModel.state], [.ready, .onDisk], "Nano only: Qwen freed")
+
+        settings.onDeviceSpeech = .auto
+        switcher.settingsChanged()
+        try await qwenModel.prepare().value
+        settings.onDeviceSpeech = .qwen
+        switcher.settingsChanged()
+        XCTAssertEqual([nano.state, qwenModel.state], [.onDisk, .ready], "Qwen only: Nano freed")
+    }
+
     func testOnACloudSetupOnlyNanoIsFreed() async throws {
         let settings = settingsWithModels()
         settings.setup = try XCTUnwrap(settings.setups.first { $0.localModelID == nil })
-        let switcher = CohereNanoSwitch(settings: settings)
+        let switcher = OnDeviceSpeechSwitch(settings: settings)
         let qwenModel = settings.localModelNamed(qwen)
         try await qwenModel.prepare().value
-        settings.cohereNano = true
+        settings.onDeviceSpeech = .nano
         switcher.settingsChanged()
         XCTAssertEqual(qwenModel.state, .ready, "not the setup in use: left as it was")
         let nano = settings.localModelNamed(CohereNano.repo)
         XCTAssertEqual(nano.state, .notDownloaded, "nothing downloaded for a setup not in use")
         try await nano.prepare().value
-        settings.cohereNano = false
+        settings.onDeviceSpeech = .qwen
         switcher.settingsChanged()
-        XCTAssertEqual(nano.state, .onDisk, "turning it off always frees Nano")
+        XCTAssertEqual(nano.state, .onDisk, "a choice without Nano always frees it")
     }
 
     /// Waits (briefly) until the model is downloading.
@@ -192,10 +241,10 @@ final class CohereNanoTests: XCTestCase {
     func testASwitchMidDictationWaitsUntilItsDone() async throws {
         let settings = settingsWithModels()
         var busy = true
-        let switcher = CohereNanoSwitch(settings: settings, isBusy: { busy })
+        let switcher = OnDeviceSpeechSwitch(settings: settings, isBusy: { busy })
         let qwenModel = settings.localModelNamed(qwen)
         try await qwenModel.prepare().value
-        settings.cohereNano = true
+        settings.onDeviceSpeech = .nano
         switcher.settingsChanged()
         XCTAssertEqual(qwenModel.state, .ready, "the dictation keeps Qwen")
         busy = false
@@ -207,18 +256,142 @@ final class CohereNanoTests: XCTestCase {
 
     // MARK: Settings
 
-    func testExperimentalToggleSwitchesTheModelAndItsSizes() throws {
-        let defaults = makeDefaults(self)
-        let settings = makeSettings(self, defaults: defaults)
+    func testExperimentalPickerSwitchesTheModelRows() throws {
+        let settings = makeSettings(self)
         let hosted = hostSettings(makeServices(self, settings: settings))
-        XCTAssertTrue(hosted.allText.contains("Faster, worse on Chinese and mixed speech; no context words."), hosted.allText)
+        XCTAssertTrue(hosted.allText.contains("Nano: faster, worse on Chinese and mixed speech; no context words."), hosted.allText)
+        let picker = try XCTUnwrap(hosted.element(id: "setting.On-device speech"))
+        XCTAssertTrue(picker.text.contains("Qwen only"), picker.text)
         XCTAssertTrue(hosted.allText.contains("2.5 GB from Hugging Face"))
-        let toggle = try XCTUnwrap(hosted.element(id: "setting.Cohere Transcribe Nano for On-device"))
-        XCTAssertTrue(hosted.click(toggle))
+        XCTAssertFalse(hosted.allText.contains("On-device model for Chinese"))
+
+        settings.onDeviceSpeech = .nano
         hosted.settle()
-        XCTAssertTrue(settings.cohereNano)
-        XCTAssertTrue(makeSettings(self, defaults: defaults).cohereNano, "remembered")
+        XCTAssertTrue(try XCTUnwrap(hosted.element(id: "setting.On-device speech")).text.contains("Nano only"))
         XCTAssertTrue(hosted.allText.contains("570 MB from Hugging Face"), "the Speech model row shows Nano: \(hosted.allText)")
+        XCTAssertFalse(hosted.allText.contains("On-device model for Chinese"))
+
+        settings.onDeviceSpeech = .auto
+        hosted.settle()
+        XCTAssertTrue(try XCTUnwrap(hosted.element(id: "setting.On-device speech")).text.contains("Auto route"))
+        XCTAssertTrue(hosted.allText.contains("570 MB from Hugging Face"))
+        XCTAssertTrue(hosted.allText.contains("On-device model for Chinese"), "Auto: Qwen's row too")
+        XCTAssertNotNil(hosted.element(id: "setting.On-device model for Chinese"))
+    }
+
+    // MARK: Auto route
+
+    /// Nano (no context, like the real one) and Qwen, both on disk, answering `nanoSays`/`qwenSays`.
+    private func routeModels(nanoSays: String, qwenSays: Result<String, Error> = .success("帮我 build 一下"))
+        -> (nano: LocalSpeechModel, qwen: LocalSpeechModel, nanoRuntime: NoContextRuntime, qwenRuntime: FakeSpeechRuntime) {
+        let nanoRuntime = NoContextRuntime()
+        nanoRuntime.fake.directory = URL(fileURLWithPath: "/tmp/fake-model")
+        nanoRuntime.fake.text = nanoSays
+        let qwenRuntime = FakeSpeechRuntime()
+        qwenRuntime.directory = URL(fileURLWithPath: "/tmp/fake-model")
+        qwenRuntime.answers = [qwenSays]
+        return (LocalSpeechModel(repo: CohereNano.repo, runtime: nanoRuntime), LocalSpeechModel(repo: qwen, runtime: qwenRuntime),
+                nanoRuntime, qwenRuntime)
+    }
+
+    func testEnglishStaysWithNano() async throws {
+        let m = routeModels(nanoSays: "Deploy it to staging.")
+        let result = try await OnDeviceRoute.transcribe(wav: wav(), nano: m.nano, qwen: m.qwen, context: SpeechContext(words: ["Kubernetes"]))
+        XCTAssertEqual(result.text, "Deploy it to staging.")
+        XCTAssertEqual(result.answer, ModelAnswer(main: "local:" + CohereNano.repo))
+        XCTAssertEqual(m.qwenRuntime.log, [], "Qwen not asked")
+    }
+
+    func testChineseGoesToQwenWithTheContextWords() async throws {
+        let m = routeModels(nanoSays: "帮我 build 一夏")
+        let context = SpeechContext(words: ["Kubernetes", "PostgreSQL"])
+        let result = try await OnDeviceRoute.transcribe(wav: wav(), nano: m.nano, qwen: m.qwen, context: context)
+        XCTAssertEqual(result.text, "帮我 build 一下", "Qwen's text")
+        XCTAssertEqual(result.answer, ModelAnswer(main: "local:" + qwen, routedFrom: "local:" + CohereNano.repo))
+        XCTAssertEqual(m.nanoRuntime.fake.contexts, [""], "no context words for Nano")
+        XCTAssertEqual(m.qwenRuntime.contexts, [context.prompt], "context words only to Qwen")
+    }
+
+    func testOnlyChineseCharactersRoute() {
+        XCTAssertTrue(PolishGuard.hasCJK("ok 好"))
+        XCTAssertFalse(PolishGuard.hasCJK("café, naïve — “quotes” ½"), "accents and punctuation stay with Nano")
+        XCTAssertFalse(PolishGuard.hasCJK("カタカナ"), "kana alone: U+3400–U+9FFF only, as PolishGuard")
+    }
+
+    func testQwenFailingKeepsNanosTextAndLogsIt() async throws {
+        struct Broken: LocalizedError { var errorDescription: String? { "model broke" } }
+        let m = routeModels(nanoSays: "帮我 build 一夏", qwenSays: .failure(Broken()))
+        var lines: [String] = []
+        m.qwen.log = CloudLog { _, line in lines.append(line) }
+        let result = try await OnDeviceRoute.transcribe(wav: wav(), nano: m.nano, qwen: m.qwen, context: .none)
+        XCTAssertEqual(result.text, "帮我 build 一夏", "the dictation isn't lost")
+        XCTAssertEqual(result.answer.main, "local:" + CohereNano.repo)
+        XCTAssertNil(result.answer.routedFrom)
+        XCTAssertEqual(result.answer.failures, [.init(model: "local:" + qwen, message: "model broke")])
+        XCTAssertTrue(lines.contains { $0.contains("Qwen failed (model broke); using Nano's text") }, "\(lines)")
+    }
+
+    func testQwenNotDownloadedKeepsNanosText() async throws {
+        let m = routeModels(nanoSays: "帮我 build 一夏")
+        m.qwenRuntime.directory = nil
+        m.qwenRuntime.error = URLError(.notConnectedToInternet)  // nothing is downloaded mid-dictation
+        let result = try await OnDeviceRoute.transcribe(wav: wav(), nano: m.nano, qwen: m.qwen, context: .none)
+        XCTAssertEqual(result.text, "帮我 build 一夏")
+        XCTAssertEqual(result.answer.failures?.first?.model, "local:" + qwen)
+    }
+
+    /// Through the app's own engine: what History and the kept recording are told.
+    private func autoEngine(nanoSays: String) -> (LocalEngine, RecordingArchive) {
+        let m = routeModels(nanoSays: nanoSays)
+        let engine = LocalEngine(model: m.nano)
+        engine.routeTo = m.qwen
+        let archive = RecordingArchive(directory: makeTempURL(self, "Recordings"))
+        engine.archive = archive
+        XCTAssertTrue(engine.beginRecording())
+        feedSpeech(engine)
+        return (engine, archive)
+    }
+
+    private func keptInfo(_ archive: RecordingArchive) -> RecordingInfo? {
+        waitUntil { archive.infos.count == 1 }
+        return archive.infos.first
+    }
+
+    func testTheEngineLabelsARoutedDictationForHistoryAndTheRecording() throws {
+        let (engine, archive) = autoEngine(nanoSays: "帮我 build 一夏")
+        XCTAssertEqual(stopAndWait(engine).text, "帮我 build 一下")
+        XCTAssertEqual(engine.lastAnswer, ModelAnswer(main: "local:" + qwen, routedFrom: "local:" + CohereNano.repo))
+        let info = try XCTUnwrap(keptInfo(archive))
+        XCTAssertEqual(info.model, "local:" + qwen)
+        XCTAssertEqual(info.routedFrom, "local:" + CohereNano.repo)
+        XCTAssertEqual(info.transcript, "帮我 build 一下")
+    }
+
+    func testTheEngineLabelsAnEnglishDictationNano() throws {
+        let (engine, archive) = autoEngine(nanoSays: "Deploy it.")
+        XCTAssertEqual(stopAndWait(engine).text, "Deploy it.")
+        XCTAssertEqual(engine.lastAnswer, ModelAnswer(main: "local:" + CohereNano.repo))
+        let info = try XCTUnwrap(keptInfo(archive))
+        XCTAssertEqual(info.model, "local:" + CohereNano.repo)
+        XCTAssertNil(info.routedFrom)
+    }
+
+    func testHistorysHoverCardSaysItWasRouted() {
+        let row = RecentLatency.Row(id: UUID(), date: Date(), speaking: 4, transcribing: 0.62, polishing: nil,
+                                    transcribedBy: ModelAnswer(main: "local:" + qwen, routedFrom: "local:" + CohereNano.repo))
+        XCTAssertTrue(row.details.contains("Transcribing 0.6 s, Qwen3-ASR-1.7B-8bit · on this Mac (routed from cohere-transcribe-2.0-nano-8bit · on this Mac: heard Chinese)"),
+                      row.details)
+        let plain = RecentLatency.Row(id: UUID(), date: Date(), speaking: 4, transcribing: 0.2, polishing: nil,
+                                      transcribedBy: ModelAnswer(main: "local:" + CohereNano.repo))
+        XCTAssertTrue(plain.details.contains("Transcribing 0.2 s, cohere-transcribe-2.0-nano-8bit · on this Mac\n")
+                      || plain.details.hasSuffix("Transcribing 0.2 s, cohere-transcribe-2.0-nano-8bit · on this Mac"), plain.details)
+    }
+
+    func testOldHistoryAndRecordingsWithoutTheFieldStillRead() throws {
+        let answer = try JSONDecoder().decode(ModelAnswer.self, from: Data(#"{"main":"local:x","byBackup":false}"#.utf8))
+        XCTAssertNil(answer.routedFrom)
+        let routed = ModelAnswer(main: "local:q", routedFrom: "local:n")
+        XCTAssertEqual(try JSONDecoder().decode(ModelAnswer.self, from: JSONEncoder().encode(routed)), routed)
     }
 
     // MARK: Splitting long audio
@@ -334,6 +507,54 @@ final class CohereNanoTests: XCTestCase {
         Task { await unloading.value; unloaded.fulfill() }
         wait(for: [unloaded], timeout: 5)
         XCTAssertEqual(model.state, .onDisk)
+    }
+
+    /// Auto route through the app's own `LocalEngine.stop()`, with both real models: English stays
+    /// with Nano, mixed goes on to Qwen; and the same clips with Qwen alone, for the stop-to-text.
+    func testLiveAutoRouteKeepsEnglishWithNanoAndSendsMixedToQwen() throws {
+        guard ProcessInfo.processInfo.environment["LIVE_LOCAL_MODEL"] == "1" else {
+            throw XCTSkip("set LIVE_LOCAL_MODEL=1 (./test.sh --local) to run")
+        }
+        let nano = LocalSpeechModel.named(CohereNano.repo), qwenModel = LocalSpeechModel.named(qwen)
+        let loaded = expectation(description: "both downloaded and loaded")
+        Task {
+            do { try await nano.prepare().value; try await qwenModel.prepare().value } catch { XCTFail("\(error)") }
+            loaded.fulfill()
+        }
+        wait(for: [loaded], timeout: 1800)
+        XCTAssertEqual([nano.state, qwenModel.state], [.ready, .ready])
+        let bench = benchFolder.appendingPathComponent("audio")
+        let nanoName = "local:" + CohereNano.repo, qwenName = "local:" + qwen
+        let clips: [(String, routed: Bool, heard: [String])] = [
+            ("english-01", false, ["notes", "meeting"]),
+            ("english-02", false, []),
+            ("english-03", false, []),
+            ("mixed-01", true, ["帮我", "build", "push"]),
+            ("mixed-02", true, []),
+            ("mixed-03", true, []),
+        ]
+        func run(_ clip: String, routeTo: LocalSpeechModel?) -> (text: String, seconds: Double, answer: ModelAnswer?) {
+            let engine = LocalEngine(model: routeTo == nil ? qwenModel : nano)
+            engine.routeTo = routeTo
+            engine.context = SpeechContext(words: ["Priyanka", "Kubernetes"])
+            XCTAssertTrue(engine.beginRecording())
+            XCTAssertTrue(LatencyRunner.read(bench.appendingPathComponent(clip + ".wav"), into: engine.record))
+            let started = Date()
+            let result = stopAndWait(engine, timeout: 30)
+            XCTAssertNil(result.error, clip)
+            return (result.text ?? "", Date().timeIntervalSince(started), engine.lastAnswer)
+        }
+        for (clip, routed, heard) in clips {
+            let auto = run(clip, routeTo: qwenModel)
+            let alone = run(clip, routeTo: nil)
+            print("[local] Auto \(clip): \(String(format: "%.2f", auto.seconds)) s (\(routed ? "routed to Qwen" : "Nano")) vs Qwen only "
+                  + "\(String(format: "%.2f", alone.seconds)) s — \(auto.text)")
+            fflush(stdout)
+            for word in heard { XCTAssertTrue(auto.text.lowercased().contains(word), "\(clip): \(auto.text)") }
+            XCTAssertEqual(auto.answer, routed ? ModelAnswer(main: qwenName, routedFrom: nanoName) : ModelAnswer(main: nanoName), clip)
+            if routed { XCTAssertEqual(auto.text, alone.text, "\(clip): routed, Qwen's own text") }
+            XCTAssertLessThan(auto.seconds, 3, "\(clip): stop to text")
+        }
     }
 
     /// 16 kHz mono WAVs, one after the other.

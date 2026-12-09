@@ -320,6 +320,9 @@ final class MLXSpeechRuntime: SpeechRuntime {
 /// Records the mic like `CloudEngine`, then transcribes on this Mac when you stop.
 final class LocalEngine: RecordingEngine, DictationEngine {
     var model: LocalSpeechModel
+    /// On-device Auto route: when `model` (Nano) hears Chinese, this model (Qwen) transcribes again
+    /// (`OnDeviceRoute`); nil: `model` alone.
+    var routeTo: LocalSpeechModel?
     var context = SpeechContext.none
     /// Which model gave the last transcript (set before `completion`).
     private(set) var lastAnswer: ModelAnswer?
@@ -333,7 +336,7 @@ final class LocalEngine: RecordingEngine, DictationEngine {
 
     override func start(mics: MicPick?, onLevel: @escaping (Float) -> Void, onMic: @escaping (MicEvent) -> Void,
                         onError: @escaping (String) -> Void) {
-        MainActor.assumeIsolated { _ = model.prepare() }  // loads while you speak
+        MainActor.assumeIsolated { _ = model.prepare(); _ = routeTo?.prepare() }  // loads while you speak
         super.start(mics: mics, onLevel: onLevel, onMic: onMic, onError: onError)
     }
 
@@ -341,13 +344,21 @@ final class LocalEngine: RecordingEngine, DictationEngine {
         lastAnswer = nil  // before silence can fail it: never the last dictation's answer
         lastEchoed = false
         guard let recording = finishRecording(completion: completion, failure: failure) else { return }
-        let model = self.model, context = self.context
+        let model = self.model, routeTo = self.routeTo, context = self.context
         var info = RecordingInfo(date: Date(), model: MainActor.assumeIsolated { model.name }, transcript: "", seconds: recording.duration)
         Task { @MainActor [weak self] in
             do {
-                let (text, _) = try await model.transcribe(wav: recording.url, context: context, onEcho: { self?.lastEchoed = true })
+                let text: String
+                if let routeTo {
+                    let routed = try await OnDeviceRoute.transcribe(wav: recording.url, nano: model, qwen: routeTo, context: context,
+                                                                    onEcho: { self?.lastEchoed = true })
+                    (text, info.model, info.routedFrom) = (routed.text, routed.answer.main, routed.answer.routedFrom)
+                    self?.lastAnswer = routed.answer
+                } else {
+                    text = try await model.transcribe(wav: recording.url, context: context, onEcho: { self?.lastEchoed = true }).text
+                    self?.lastAnswer = ModelAnswer(main: model.name)
+                }
                 info.transcript = text
-                self?.lastAnswer = ModelAnswer(main: model.name)
                 completion(text)
             } catch {
                 info.error = error.localizedDescription

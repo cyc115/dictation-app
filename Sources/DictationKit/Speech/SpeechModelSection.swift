@@ -15,7 +15,7 @@ struct SpeechModelSection: View {
                         settings.setup = setup
                         if setup.usesCloud && !settings.hasOpenRouterKey { keyDraft = ""; askForKey = true }
                         // First use: downloads the model now, rather than at the first dictation.
-                        if let id = setup.localModelID { settings.localModel(id).prepare() }
+                        if let id = setup.localModelID { settings.localModel(id).prepare(); settings.routeModel(id)?.prepare() }
                     })) {
                     ForEach(settings.setups) { Text($0.title).tag($0) }
                 }
@@ -23,6 +23,9 @@ struct SpeechModelSection: View {
             .accessibilityIdentifier("speech.model")  // the row, its description and any problem in setups.json
             if let id = settings.setup.localModelID {
                 LocalModelRow(model: settings.localModel(id))
+                if let route = settings.routeModel(id) {  // Auto route: Qwen, for what Nano hears as Chinese
+                    LocalModelRow(model: route, title: "On-device model for Chinese")
+                }
             }
             SettingRow("Backup model when slow", settings.setup.backupHelp ?? "Only works with cloud models.",
                        available: settings.setup.backup != nil) {
@@ -55,6 +58,7 @@ struct SpeechModelSection: View {
 /// The on-device speech model: downloaded or not, with progress while it downloads.
 private struct LocalModelRow: View {
     @ObservedObject var model: LocalSpeechModel
+    var title = "On-device model"
 
     private var detail: String {
         let (download, memory) = CohereNano.isNano(model.repo) ? (CohereNano.downloadSize, CohereNano.memorySize) : ("2.5 GB", "2.6 GB")
@@ -68,7 +72,7 @@ private struct LocalModelRow: View {
     }
 
     var body: some View {
-        SettingRow("On-device model", detail) {
+        SettingRow(title, detail) {
             switch model.state {
             case .notDownloaded:
                 Button("Download") { model.prepare() }

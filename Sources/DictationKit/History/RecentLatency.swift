@@ -92,6 +92,9 @@ struct RecentLatency {
                 model = name(answer.main)
                 let failed = answer.failures?.contains { $0.model == backup } == true
                 note = "backup \(name(backup) ?? "") asked too" + (failed ? ", failed" : "")
+            } else if let answer, let first = answer.routedFrom {
+                model = name(answer.main)
+                note = "routed from \(name(first) ?? first): heard Chinese"
             } else {
                 model = name(answer?.main)
                 note = nil

@@ -116,6 +116,7 @@ final class DictationController {
         case .local(let id):
             let model = MainActor.assumeIsolated { settings.localModel(id) }
             if let local { local.model = model } else { local = LocalEngine(model: model) }
+            local?.routeTo = MainActor.assumeIsolated { settings.routeModel(id) }
             return local
         case .apple(let locale):
             speech.localeIdentifier = locale ?? "en-US"

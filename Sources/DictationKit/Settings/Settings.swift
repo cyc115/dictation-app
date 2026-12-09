@@ -234,9 +234,9 @@ final class AppSettings: ObservableObject {
     @Setting("localCommandDecider", default: false) var localCommandDecider: Bool
     /// The model that decides commands now.
     var commandDecider: String { localCommandDecider ? LocalDecider.name : commandModel }
-    /// Experimental: the On-device setup hears you with Cohere Transcribe 2 Nano instead of Qwen3-ASR
-    /// 1.7B (`CohereNano`). Off by default.
-    @Setting("cohereNano", default: false) var cohereNano: Bool
+    /// Experimental: which model the On-device setup hears you with: Qwen3-ASR 1.7B (the default),
+    /// Cohere Transcribe 2 Nano, or Nano routed to Qwen when it hears Chinese (`OnDeviceSpeech`).
+    @Setting("onDeviceSpeech", default: .qwen) var onDeviceSpeech: OnDeviceSpeech
 
     private static let setupKey = "transcriptionModel"  // the setup's id
     private static let excludedAppsKey = "excludedApps"
@@ -266,6 +266,11 @@ final class AppSettings: ObservableObject {
 
     /// "Mouse button for Enter" was an on/off switch beside the button; off is now the button set to None.
     private static func migrate(_ defaults: UserDefaults) {
+        // The experimental Cohere Nano switch became a choice: on is "Nano only".
+        if let nano = defaults.object(forKey: "cohereNano") as? Bool {
+            if nano, defaults.object(forKey: "onDeviceSpeech") == nil { defaults.set(OnDeviceSpeech.nano.rawValue, forKey: "onDeviceSpeech") }
+            defaults.removeObject(forKey: "cohereNano")
+        }
         guard let enabled = defaults.object(forKey: "mouseEnterEnabled") as? Bool else { return }
         if !enabled { defaults.set(MouseButton.off.rawValue, forKey: "mouseEnterButton") }
         defaults.removeObject(forKey: "mouseEnterEnabled")
@@ -290,8 +295,10 @@ final class AppSettings: ObservableObject {
     let localModelNamed: @MainActor (String) -> LocalSpeechModel
 
     /// The on-device speech model for a setup's `localModelID`: Cohere Nano in place of the On-device
-    /// setup's Qwen when `cohereNano` is on, else the model it names.
-    @MainActor func localModel(_ id: String) -> LocalSpeechModel { localModelNamed(CohereNano.repo(for: id, on: cohereNano)) }
+    /// setup's Qwen when `onDeviceSpeech` is Nano or Auto, else the model it names.
+    @MainActor func localModel(_ id: String) -> LocalSpeechModel { localModelNamed(onDeviceSpeech.first(for: id)) }
+    /// Where a dictation goes when `localModel`'s text has Chinese in it: Qwen in Auto, else nil.
+    @MainActor func routeModel(_ id: String) -> LocalSpeechModel? { onDeviceSpeech.route(for: id).map(localModelNamed) }
     static let openRouterAccount = "openrouter-api-key"
 
     var openRouterKey: String? { secrets.get(Self.openRouterAccount) }
