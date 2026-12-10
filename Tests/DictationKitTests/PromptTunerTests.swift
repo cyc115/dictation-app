@@ -514,10 +514,10 @@ final class PromptTunerTests: XCTestCase {
         XCTAssertFalse(general.isEmpty)
         let tuner = try XCTUnwrap(LearnController.appTuner(setup: .cloudFlash, apiKey: key, general: general, vocabulary: .none))
         let example = (input: "can you install cloud code", wrote: "Can you install Cloud Code?", wanted: "Can you install Claude Code?")
-        let answer = try await tuner.teacher(PromptTuner.teacherRequest(prompt: PolishPrompt.v4, lens: .rules, examples: [example])).text
+        let answer = try await tuner.teacher(PromptTuner.teacherRequest(prompt: PolishPrompt.v7, lens: .rules, examples: [example])).text
         let prompt = try XCTUnwrap(PromptTuner.extractPrompt(answer), "the teacher answers inside <prompt> tags: \(answer.prefix(200))")
         XCTAssertTrue(prompt.contains("Output only"), "keeps the prompt's structure: \(prompt.suffix(80))")
-        XCTAssertNotEqual(prompt, PolishPrompt.v4, "changed something")
+        XCTAssertNotEqual(prompt, PolishPrompt.v7, "changed something")
         XCTAssertTrue(prompt.contains("never a request"), "the rule it must keep")
         XCTAssertLessThan(prompt.split(separator: " ").count, 650, "under the word cap")
         print("[live] teacher's prompt:\n\(prompt)\n[live] end")

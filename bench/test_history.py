@@ -424,6 +424,9 @@ def test_prompts_take_a_built_in_version(monkeypatch, capsys, tmp_path):
     """--prompts also takes any PolishPrompt version: the setup's model with that version's text."""
     assert h.builtin_versions() == ("v1", "v2", "v3", "v4", "v7")
     assert all((h.POLISH_PROMPTS / f"{v}.txt").exists() for v in h.builtin_versions()), "the estimate reads their text"
+    assert h.app_versions() == ("v3", "v7"), "the rest go to the harness as text"
+    texts = h.fixture_job()["promptTexts"]
+    assert list(texts) == ["v4"] and texts["v4"] == (h.POLISH_PROMPTS / "v4.txt").read_text().strip()
     refuse = no_network(monkeypatch)
     assert h.cmd_run(run_args("--parts", "1", "--prompts", "v4", "--dry-run", out=tmp_path), harness_run=refuse) == 0
     out = capsys.readouterr().out
@@ -494,3 +497,36 @@ def test_a_result_in_another_format_is_refused(monkeypatch, capsys, tmp_path):
             out = capsys.readouterr().out
             assert out.count("\n") == 1 and out.startswith(f"{name}: ") and "run `bench/suite.py history run` again" in out
     assert "predates the current result format" in h.format_problem({}) and "is in result format 2" in h.format_problem({"format": 2})
+
+
+def _result(rows, parts=(2, 3)):
+    return {"format": h.RESULT_FORMAT, "config": {"parts": list(parts)}, "rows": rows}
+
+
+def test_diff_ignores_timings_cost_and_order():
+    base = _result([{"part": 2, "id": "a", "transcript": "hi", "seconds": 1.2},
+                    {"part": 3, "kind": "summary", "cost": 0.0, "hits": 4},
+                    {"part": -1, "kind": "done", "seconds": 9}])
+    new = _result([{"part": 3, "kind": "summary", "cost": 0.1, "hits": 4},
+                   {"part": 2, "id": "a", "transcript": "hi", "seconds": 3.4}])
+    assert h.row_diff(base, new) == ([], [])
+
+
+def test_diff_finds_a_changed_row_but_not_part_1():
+    base = _result([{"part": 2, "id": "a", "transcript": "hi"}, {"part": 1, "id": "p", "polished": "x"}], parts=(1, 2))
+    new = _result([{"part": 2, "id": "a", "transcript": "hey"}, {"part": 1, "id": "p", "polished": "y"}], parts=(1, 2))
+    gone, added = h.row_diff(base, new)
+    assert [r["transcript"] for r in gone] == ["hi"]
+    assert [r["transcript"] for r in added] == ["hey"]
+
+
+def test_diff_command_exits_1_on_a_difference(tmp_path, capsys):
+    base, new = tmp_path / "base.json", tmp_path / "new.json"
+    base.write_text(json.dumps(_result([{"part": 2, "id": "a", "transcript": "hi"}])))
+    new.write_text(json.dumps(_result([{"part": 2, "id": "a", "transcript": "hey"}])))
+    assert h.main(["diff", str(base), str(new)]) == 1
+    out = capsys.readouterr().out
+    assert "1 rows only in the base, 1 only in the new one" in out
+    assert "hey" not in out, "no text without --details"
+    new.write_text(base.read_text())
+    assert h.main(["diff", str(base), str(new)]) == 0

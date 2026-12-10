@@ -4,8 +4,6 @@ import Foundation
 
 /// A dictation backend: records while active, then produces the transcript.
 protocol DictationEngine: AnyObject {
-    /// True when text only arrives after you stop (upload + transcribe), so the UI shows a wait state.
-    var isBatch: Bool { get }
     /// Set while "Keep recordings" is on: finished recordings go here instead of being deleted.
     var archive: RecordingArchive? { get set }
     /// Set with `archive`, before each dictation: the polish half of its JSON.
@@ -31,8 +29,8 @@ extension DictationEngine {
 
 /// Words a dictation is likely to use, for the speech models that can be told: a command's ("press
 /// Enter", "brightness", the open apps' names), so a two-word command isn't heard as "Presenter" or
-/// "Increase fitness". The on-device model gets it as its context prompt, Apple's as contextual
-/// words; the cloud models' transcription endpoint has no way to take it.
+/// "Increase fitness". The on-device model gets it as its context prompt; the cloud models'
+/// transcription endpoint has no way to take it.
 struct SpeechContext: Equatable {
     var words: [String] = []
 
@@ -90,25 +88,6 @@ struct SpeechContext: Equatable {
         var text = Substring(text.trimmingCharacters(in: .whitespacesAndNewlines))
         while let last = text.unicodeScalars.last, trailing.contains(last) { text = text.dropLast() }
         return text.lowercased()
-    }
-}
-
-extension SpeechEngine: DictationEngine {
-    var isBatch: Bool { false }
-    var context: SpeechContext {
-        get { SpeechContext(words: contextualWords) }
-        set { contextualWords = newValue.words }
-    }
-    func start(mics: MicPick?, onLevel: @escaping (Float) -> Void, onMic: @escaping (MicEvent) -> Void,
-               onError: @escaping (String) -> Void) {
-        start(mics: mics, onLevel: onLevel, onMic: onMic, onUtterance: nil, onError: onError)
-    }
-    func stop(completion: @escaping (String) -> Void, failure: @escaping (String) -> Void) {
-        if mic.heardOnlySilence {
-            cancel()
-            return failure(MicCapture.silenceMessage)
-        }
-        stop(completion: completion)
     }
 }
 

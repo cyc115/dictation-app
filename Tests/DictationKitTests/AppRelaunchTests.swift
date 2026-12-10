@@ -70,8 +70,10 @@ final class MicSilenceTests: XCTestCase {
         XCTAssertTrue(client.asked.isEmpty, "silence isn't sent to the cloud model")
     }
 
-    func testOnDeviceEngineReportsSilence() throws {
-        let engine = SpeechEngine()
+    @MainActor func testOnDeviceEngineReportsSilence() throws {
+        let runtime = FakeSpeechRuntime()
+        runtime.directory = URL(fileURLWithPath: "/tmp/fake-model")
+        let engine = LocalEngine(model: LocalSpeechModel(repo: "test/qwen", runtime: runtime))
         feed(try start(engine.mic), amplitude: 0, count: 30)
         var error: String?
         (engine as DictationEngine).stop(completion: { XCTFail("got text: \($0)") }, failure: { error = $0 })

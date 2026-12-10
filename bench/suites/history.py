@@ -6,6 +6,7 @@
   bench/suite.py history run --parts 1 --prompts base --arms off,again   # a cheap part-1 rerun
   bench/suite.py history report [--file …] [--markdown]
   bench/suite.py history report --details        # hits and misses WITH your text: for your eyes only
+  bench/suite.py history diff BASE.json           # a refactor guard: the latest result vs BASE, timings aside
 
 Reads, read-only, ~/Library/Application Support/DictationApp (--data): history.json, vocabulary.json,
 edit-watch.json (and learned-prompts.json, setups.json for the setup's prompt), copied to a temporary
@@ -406,6 +407,8 @@ def build_job(folder: Path, chosen: list[dict], kept: dict[str, Path], parts: li
         "parts": sorted(parts),
         "arms": list(arms),
         "prompts": list(prompts),
+        "promptTexts": {p: (POLISH_PROMPTS / f"{p}.txt").read_text().strip()
+                        for p in prompts if p not in ("learned", "base") and p not in app_versions()},
         "dictations": [{"id": d, "heldOut": held_out(vocabulary, d, history, sources), "recording": path(kept.get(d))} for d in ids],
         "polish": schedule_polish(ids, rounds, seed, arms, prompts) if 1 in parts else [],
         "speech": schedule_speech(speech_ids, seed) if 2 in parts else [],
@@ -425,12 +428,18 @@ def current_setup(data: Path) -> str:
     return found or FALLBACK_SETUP
 
 
-def builtin_versions(swift: Path = SETUPS_SWIFT) -> tuple[str, ...]:
-    """The keys of PolishPrompt.versions, read from the app's source: what --prompts takes besides learned and base."""
+def app_versions(swift: Path = SETUPS_SWIFT) -> tuple[str, ...]:
+    """The keys of PolishPrompt.versions, read from the app's source: the versions the app itself has."""
     found = re.search(r"static let versions = \[(.*?)\]", swift.read_text())
     if not found:
-        raise SystemExit(f"PolishPrompt.versions not found in {swift}: update history.builtin_versions")
+        raise SystemExit(f"PolishPrompt.versions not found in {swift}: update history.app_versions")
     return tuple(sorted(re.findall(r'"([^"]+)"\s*:', found.group(1)), key=_prompt_order))
+
+
+def builtin_versions(folder: Path = POLISH_PROMPTS) -> tuple[str, ...]:
+    """Every version in bench/polish_prompts: what --prompts takes besides learned and base. The app's own
+    (`app_versions`) are among them; the older ones go to the harness as text (`promptTexts`)."""
+    return tuple(sorted((p.stem for p in folder.glob("v*.txt")), key=_prompt_order))
 
 
 def replaced_setups(swift: Path = SETUPS_SWIFT) -> dict[str, str]:
@@ -442,8 +451,8 @@ def replaced_setups(swift: Path = SETUPS_SWIFT) -> dict[str, str]:
 
 
 def prompt_of(setup: dict, name: str) -> dict | None:
-    """{version, text} of one of part 1's prompts: learned, base, or a built-in version by name (its text from
-    bench/polish_prompts, for the estimate only: the harness sends the app's own)."""
+    """{version, text} of one of part 1's prompts: learned, base, or a version by name (its text from
+    bench/polish_prompts: identical to the app's own, or sent to the harness for one the app no longer has)."""
     if name in ("learned", "base"):
         return setup[name]
     path = POLISH_PROMPTS / f"{name}.txt"
@@ -1092,6 +1101,55 @@ def cmd_report(args) -> int:
     return 0
 
 
+# What changes from run to run without the app's code changing: how long things took, what they cost.
+VOLATILE = ("seconds", "cost")
+
+
+def comparable(value):
+    """`value` with every `VOLATILE` key dropped, at any depth."""
+    if isinstance(value, dict):
+        return {k: comparable(v) for k, v in value.items() if k not in VOLATILE}
+    if isinstance(value, list):
+        return [comparable(v) for v in value]
+    return value
+
+
+def row_diff(base: dict, new: dict) -> tuple[list[dict], list[dict]]:
+    """Rows only in `base`, and rows only in `new`, timings and cost aside (order doesn't count). The free parts
+    (2 on-device speech, 3, 5, 6) give the same rows for the same code and data: a refactor that changes none
+    of them changed nothing they measure. Part 1 asks a cloud model, which answers differently each run."""
+    def keyed(result):
+        rows = [comparable(r) for r in result["rows"] if r.get("part", 0) >= 0 and r.get("part") != 1]
+        return {json.dumps(r, sort_keys=True, ensure_ascii=False): r for r in rows}
+    a, b = keyed(base), keyed(new)
+    return [a[k] for k in a.keys() - b.keys()], [b[k] for k in b.keys() - a.keys()]
+
+
+def cmd_diff(args) -> int:
+    folder = Path(args.out) if args.out else RESULTS
+    new_path = Path(args.new) if args.new else next(reversed(sorted(folder.glob("*.json"))), None)
+    if new_path is None:
+        print("no results yet: run `bench/suite.py history run --parts 2,3,5,6`")
+        return 1
+    base, new = json.loads(Path(args.base).read_text()), json.loads(new_path.read_text())
+    for path, result in ((Path(args.base), base), (new_path, new)):
+        if problem := format_problem(result):
+            print(f"{path.name}: {problem}")
+            return 1
+    if base["config"].get("parts") != new["config"].get("parts"):
+        print(f"different parts: {base['config'].get('parts')} vs {new['config'].get('parts')}")
+        return 1
+    gone, added = row_diff(base, new)
+    print(f"{Path(args.base).name} vs {new_path.name}: {len(gone)} rows only in the base, {len(added)} only in the new one")
+    # Ids and parts only: the rows hold your text (--details shows them, locally).
+    for label, rows in (("base", gone), ("new", added)):
+        for r in rows[:20]:
+            print(f"  {label}: part {r.get('part')} {r.get('kind') or ''} {r.get('id', '')} {r.get('arm', '')}".rstrip())
+            if args.details:
+                print("    " + json.dumps(r, ensure_ascii=False)[:400])
+    return 1 if gone or added else 0
+
+
 def format_problem(result: dict) -> str | None:
     """Why `report` won't read this result (written before the current format, or in another one); None if it can."""
     found = result.get("format") if isinstance(result, dict) else None
@@ -1147,6 +1205,12 @@ def parser() -> argparse.ArgumentParser:
     rep.add_argument("--markdown", action="store_true")
     rep.add_argument("--details", action="store_true", help="hits and misses with your text (local only)")
     rep.set_defaults(func=cmd_report)
+    d = sub.add_parser("diff", help="a refactor guard: two results' rows, timings and cost aside (exit 1 if they differ)")
+    d.add_argument("base", help="the result to compare against (e.g. one saved before the change)")
+    d.add_argument("new", nargs="?", help="default: the latest in results/history/")
+    d.add_argument("--out", metavar="DIR", help="find the latest in here instead of results/history/")
+    d.add_argument("--details", action="store_true", help="also print the differing rows, with your text (local only)")
+    d.set_defaults(func=cmd_diff)
     f = sub.add_parser("fixture-job", help="rewrite bench/history_fixture/job.json (the Swift harness's test job)")
     f.set_defaults(func=cmd_fixture_job)
     return p

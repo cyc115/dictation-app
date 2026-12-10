@@ -164,7 +164,7 @@ final class LearnUITests: XCTestCase {
         XCTAssertTrue(hosted.click(try XCTUnwrap(hosted.element(id: "learn.keep"))))
         XCTAssertEqual(fx.store.active(for: "cloud-flash")?.version, "v8")
         waitUntil { fx.settings.setup.prompt == "v8" }
-        XCTAssertTrue(fx.settings.setup.promptText.hasPrefix(PolishPrompt.v4.prefix(40)) && fx.settings.setup.promptText.contains("Codex. LENS:both"), "the kept text")
+        XCTAssertTrue(fx.settings.setup.promptText.hasPrefix(PolishPrompt.v7.prefix(40)) && fx.settings.setup.promptText.contains("Codex. LENS:both"), "the kept text")
         XCTAssertNil(fx.controller.result)
         XCTAssertEqual(fx.controller.gate, .allLearned(count: 10), "nothing left to learn")
         hosted.settle()

@@ -143,18 +143,6 @@ final class VocabularyIntakeTests: XCTestCase {
         XCTAssertTrue(fx.vocabulary.candidates.isEmpty)
     }
 
-    func testWithUseVocabularyOffNothingIsAdded() {
-        let fx = makeFixture()
-        fx.services.settings.vocabularyEnabled = false
-        dictate(fx, claude)
-        fx.intake.runIfIdle()
-        XCTAssertTrue(fx.vocabulary.entries.isEmpty)
-        XCTAssertEqual(fx.vocabulary.candidates.first?.seen, 3, "candidates are still collected")
-        fx.services.settings.vocabularyEnabled = true
-        fx.intake.runIfIdle()
-        XCTAssertEqual(fx.vocabulary.entries.map(\.term), ["Claude"])
-    }
-
     /// The Vocabulary and Corrections tabs run a pass when shown; other tabs don't.
     func testShowingVocabularyOrCorrectionsRunsAPass() {
         let fx = makeFixture()

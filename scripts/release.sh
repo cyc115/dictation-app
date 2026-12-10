@@ -75,7 +75,7 @@ NOTES="$OUT/notes.md"
   echo "2. The app is signed with a self-signed certificate, not an Apple Developer ID, so macOS blocks"
   echo "   it the first time. Either run \`xattr -dr com.apple.quarantine /Applications/DictationApp.app\`,"
   echo "   or open it once, then System Settings → Privacy & Security → **Open Anyway**."
-  echo "3. Grant Microphone, Speech Recognition and Accessibility, then relaunch the app."
+  echo "3. Grant Microphone and Accessibility, then relaunch the app."
   echo
   echo "Already have a version whose menu has **Check for Updates…**? Use that instead."
   echo

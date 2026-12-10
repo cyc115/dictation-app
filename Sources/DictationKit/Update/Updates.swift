@@ -52,20 +52,14 @@ final class Updates: NSObject, ObservableObject {
 
     func start() {
         guard let updater = backend as? SPUUpdater else { return }
+        // Always on since 1.0.395 (no switch): a daily look; nothing installs until you say so.
+        updater.automaticallyChecksForUpdates = true
         do {
             try updater.start()
         } catch {
             Self.log.error("updater didn't start: \(error.localizedDescription, privacy: .public)")
         }
         lastChecked = updater.lastUpdateCheckDate
-    }
-
-    var automaticallyChecks: Bool {
-        get { backend?.automaticallyChecksForUpdates ?? false }
-        set {
-            objectWillChange.send()
-            backend?.automaticallyChecksForUpdates = newValue
-        }
     }
 
     /// "Check for Updates…": Sparkle's window, with the update a scheduled check already found if there is one.

@@ -145,9 +145,14 @@ final class HistoryStore: ObservableObject {
     /// Dictations that never became text, newest first, at most `failedLimit` (`FailedDictation`).
     @Published private(set) var failed: [FailedDictation] = []
     static let failedLimit = 200
+    /// Where corrections, captures and the retention setting's changes are logged (`UsageLog`).
+    var usage: UsageLog = .off
     @Published var retention: HistoryRetention {
         didSet {
             defaults.set(retention.rawValue, forKey: "historyRetention")
+            if let event = UsageEvent.setting("historyRetention", from: oldValue.rawValue, to: retention.rawValue) {
+                usage.record(event)
+            }
             prune()
         }
     }
@@ -227,7 +232,18 @@ final class HistoryStore: ObservableObject {
     func setCapture(_ capture: Capture, for id: UUID) {
         guard let i = entries.firstIndex(where: { $0.id == id }), entries[i].correction == nil, entries[i].capture == nil else { return }
         entries[i].capture = capture
+        logFix(.capture, entries[i], to: capture.edited, name: capture.mode.rawValue)
         save()
+    }
+
+    /// Logs a fix's size: how many words it changed in what was pasted. No text.
+    private func logFix(_ kind: UsageEvent.Kind, _ entry: HistoryEntry, to fixed: String?, name: String) {
+        var event = UsageEvent(kind)
+        event.name = name
+        event.entry = entry.id
+        event.mode = entry.setup
+        event.changed = fixed.map { UsageEvent.wordsChanged(from: entry.text, to: $0) }
+        usage.record(event)
     }
 
     /// Accept on a waiting capture: it becomes the entry's correction, which trains Learn.
@@ -237,6 +253,7 @@ final class HistoryStore: ObservableObject {
         capture.state = .accepted
         entries[i].correction = entries[i].correction ?? capture.edited
         entries[i].capture = capture
+        logFix(.correction, entries[i], to: entries[i].correction, name: "accepted")
         save()
     }
 
@@ -247,6 +264,7 @@ final class HistoryStore: ObservableObject {
         if capture.state == .auto { entries[i].correction = nil }
         capture.state = .dismissed
         entries[i].capture = capture
+        logFix(.correction, entries[i], to: nil, name: "dismissed")
         save()
     }
 
@@ -258,6 +276,9 @@ final class HistoryStore: ObservableObject {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
         guard entries[i].correction != value else { return }
         let edit = entries[i].correction != nil && value != nil
+        // Added or taken away, not every keystroke; its size isn't known yet at the first one
+        // (History has it, by `entry`).
+        if !edit { logFix(.correction, entries[i], to: nil, name: value == nil ? "removed" : "typed") }
         typing = edit
         entries[i].correction = value
         // A correction typed on a captured edit makes it yours; taking yours away dismisses the capture,

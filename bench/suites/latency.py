@@ -12,8 +12,8 @@
 
 Runs inside the installed app (LatencyProbe.swift, needs ./build.sh) through its real code paths:
   transcription  stop pressed → raw transcript. Cloud: CloudEngine.stop() closes the WAV and uploads
-                 it. On-device: the clip plays in real time, like the mic, then SpeechEngine.stop()
-                 waits for the final result.
+                 it. On-device: the clip goes in, then LocalEngine.stop() runs the model on the
+                 recording.
   AI polish      raw transcript → polished text (PolishService). Each polish model runs on the same
                  transcript, one after another, in a shuffled order.
   turnaround     transcription + polish of the same dictation: what you wait for before the paste
@@ -25,8 +25,8 @@ network hits every model alike. The first dictation per model is a warm-up (conn
 load): it's reported as "cold" and kept out of the percentiles. On-device models are one language
 each, so they're timed on clips in their language (repeated to the same count).
 
-Speech models: local (On-device: Qwen3-ASR on this Mac), flash, flash+backup, apple / apple-zh
-(Apple Speech, en-US / zh-CN), or any local:<Hugging Face id> / apple:<locale> / openrouter:<model id>. "+backup" has the "Backup model when slow" setting
+Speech models: local (On-device: Qwen3-ASR on this Mac), flash, flash+backup, or any
+local:<Hugging Face id> / openrouter:<model id>. "+backup" has the "Backup model when slow" setting
 on (the app's default) for that model's dictations (AdaptiveBackup in Transcription.swift). Polish: none, apple (on-device), or openrouter:<model id> (any chat model).
 Cloud models use the bench's key ($OPENROUTER_BENCH_API_KEY, from ~/.secrets), passed to the app, never its own.
 """
@@ -57,8 +57,6 @@ STARTUP_SECONDS = 15
 # The app's models by their short names (DictationSetup in Setups.swift; a test keeps them in sync).
 STT_ALIASES = {
     "local": ("local:mlx-community/Qwen3-ASR-1.7B-8bit", "On-device"),
-    "apple": ("apple:en-US", "Apple Speech"),
-    "apple-zh": ("apple:zh-CN", "Apple Speech 中文"),
     "flash": ("openrouter:qwen/qwen3-asr-1.7b", "Cloud Flash"),
     "flash+backup": ("openrouter:qwen/qwen3-asr-1.7b+backup", "Cloud Flash+backup"),
 }
@@ -69,7 +67,7 @@ DEFAULT_POLISH = ["none", "apple"]
 BACKUP = "+backup"
 LENGTH_BUCKETS = [(0, 5, "< 5 s"), (5, 10, "5–10 s"), (10, float("inf"), "≥ 10 s")]
 
-_STT_SPEC = re.compile(r"^(apple:[A-Za-z]{2,3}(-[A-Za-z0-9]+)*|local:\S+|openrouter:\S+)$")
+_STT_SPEC = re.compile(r"^(local:\S+|openrouter:\S+)$")
 _POLISH_SPEC = re.compile(r"^(none|apple|openrouter:\S+|setup:\S+)$")
 
 
@@ -84,7 +82,7 @@ def _model(spec: str) -> str:
 def resolve_stt(name: str) -> str:
     spec = STT_ALIASES.get(name, (name,))[0]
     if not _STT_SPEC.match(spec):
-        raise SystemExit(f"unknown speech model {name!r}: use {', '.join(STT_ALIASES)}, local:<id>, apple:<locale> or openrouter:<id>")
+        raise SystemExit(f"unknown speech model {name!r}: use {', '.join(STT_ALIASES)}, local:<id> or openrouter:<id>")
     return spec
 
 
@@ -140,21 +138,12 @@ def select_clips(args) -> list[dict]:
 
 # ---------------------------------------------------------------- plan
 
-def clips_for(stt: str, clips: list[dict]) -> list[dict]:
-    """Apple's models are one language each, so they get the clips in their language, repeated to
-    the same count as everyone else's (equal sample sizes). Cloud models get every clip."""
-    language = {"en": ("english",), "zh": ("chinese", "mixed")}.get(stt[len("apple:"):][:2]) if stt.startswith("apple:") else None
-    pool = [c for c in clips if c["category"] in language] if language else clips
-    pool = pool or clips  # nothing in its language was picked: time it on what there is
-    return [pool[i % len(pool)] for i in range(len(clips))]
-
-
 def plan_trials(stt: list[str], polish: list[str], clips: list[dict], rounds: int, warmup: int,
                 seed: int) -> list[dict]:
     """Warm-ups first (shortest clip, per speech model), then `rounds` interleaved rounds."""
     app_polish = [p for p in polish if p != "none"]
-    jobs = [(0, (min(clips_for(s, clips), key=clip_seconds), s), True) for s in stt for _ in range(warmup)]
-    pairs = [(c, s) for s in stt for c in clips_for(s, clips)]
+    jobs = [(0, (min(clips, key=clip_seconds), s), True) for s in stt for _ in range(warmup)]
+    pairs = [(c, s) for s in stt for c in clips]
     jobs += [(rnd, job, False) for rnd, job in harness.interleave(pairs, rounds, seed)]
     trials = []
     for i, (rnd, (clip, s), warm) in enumerate(jobs):
@@ -167,10 +156,10 @@ def plan_trials(stt: list[str], polish: list[str], clips: list[dict], rounds: in
 
 
 def estimate_seconds(trials: list[dict], pause: float) -> float:
-    """Rough wall time: on-device plays each clip in real time; cloud is one round trip."""
+    """Rough wall time: about one round trip (or on-device run) per clip, plus polish."""
     total = 0.0
     for t in trials:
-        total += (t["audio_seconds"] + 0.5) if t["stt"].startswith("apple:") else 1.5
+        total += 1.5
         total += 1.0 * len(t["polish"]) + pause
     return total + 5
 
@@ -266,10 +255,7 @@ def simulate(trials: list[dict], seed: int, on_sample) -> list[dict]:
     samples = []
     for i, t in enumerate(trials, 1):
         cold = 2.0 if t["warmup"] else 1.0
-        if t["stt"].startswith("apple:"):
-            transcribe = (0.25 + 0.01 * t["audio_seconds"]) * jitter()
-        else:
-            transcribe = (0.35 + (0.9 if "muse" in t["stt"] else 0.0) + 0.03 * t["audio_seconds"]) * jitter() * cold
+        transcribe = (0.35 + (0.9 if "muse" in t["stt"] else 0.0) + 0.03 * t["audio_seconds"]) * jitter() * cold
         polish = [{"model": p, "seconds": round((0.9 if p == "apple" else 0.6) * jitter() * cold, 4), "text": "…"}
                   for p in t["polish"]]
         sample = {"id": t["id"], "transcribe": round(transcribe, 4), "raw": "…", "polish": polish}

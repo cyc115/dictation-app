@@ -28,7 +28,6 @@ final class UpdatesTests: XCTestCase {
     func testOutsideTheInstalledAppThereIsNothingToUpdate() {
         let updates = Updates(backend: nil)
         XCTAssertFalse(updates.isAvailable)
-        XCTAssertFalse(updates.automaticallyChecks)
         updates.checkNow()  // no-op, no crash
     }
 
@@ -71,14 +70,6 @@ final class UpdatesTests: XCTestCase {
 final class UpdatesSectionUITests: XCTestCase {
     private func hostSection(_ updates: Updates) -> HostedView<some View> {
         host(Form { UpdatesSection(updates: updates, version: "1.0.213") }.formStyle(.grouped), size: NSSize(width: 640, height: 220))
-    }
-
-    func testToggleTurnsDailyChecksOff() {
-        let fake = FakeUpdater()
-        let hosted = hostSection(Updates(backend: fake))
-        guard let toggle = hosted.element(id: "setting.Check for updates automatically") else { return XCTFail("no toggle") }
-        XCTAssertTrue(hosted.click(toggle))
-        XCTAssertFalse(fake.automaticallyChecksForUpdates)
     }
 
     func testShowsLastCheckAndChecksNow() {

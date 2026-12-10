@@ -117,7 +117,10 @@ func makeReadAloud(_ test: XCTestCase, key: String? = "test-key", selection: Sel
                    voice: FakeVoice = FakeVoice(), store: ReadingStore? = nil, log: CloudLog = CloudLog { _, _ in },
                    voiceCost: @escaping (String, String) async -> Double? = { _, _ in 0.002 }) -> ReadAloudFakes {
     let cleaner = FakeCleaner(), output = FakeOutput()
-    let store = store ?? ReadingStore(directory: makeTempURL(test, "Readings"))
+    // A fixed clock: the day after `savedReadings`' newest. The store prunes readings older than 7 days
+    // (at launch, and each time the tab shows), so the real clock would drop those fixed dates once a
+    // week had passed. Readings a test makes now are later than this, so they're never pruned either.
+    let store = store ?? ReadingStore(directory: makeTempURL(test, "Readings"), now: { readingsNow })
     let speed = SpeedSetting()
     let parts = ReadAloud.Parts(selection: { selection }, apiKey: { key }, frontApp: { "Notes" },
                                 voice: { _, _ in voice }, cleaner: { _ in cleaner }, output: output,
@@ -130,6 +133,9 @@ func makeReadAloud(_ test: XCTestCase, key: String? = "test-key", selection: Sel
     test.addTeardownBlock { @MainActor in readAloud.close() }
     return ReadAloudFakes(readAloud: readAloud, speed: speed, voice: voice, cleaner: cleaner, output: output, store: store)
 }
+
+/// What the fake store takes for now: the day after `savedReadings`' newest (Nov 29, 2026).
+let readingsNow = fixedDate(2026, 11, 30, 12, 0)
 
 /// Saved readings for the tab, with audio, at fixed dates.
 @MainActor

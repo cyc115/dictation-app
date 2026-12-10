@@ -328,10 +328,11 @@ final class CommandTests: XCTestCase {
     func testTheModelSettingPicksTheDecider() {
         XCTAssertTrue(makeCommandDecider(model: "local", apiKey: "") is LocalDecider)
         let settings = makeSettings(self)
-        XCTAssertFalse(settings.localCommandDecider, "off by default")
-        XCTAssertEqual(settings.commandDecider, "jev")
-        settings.localCommandDecider = true
-        XCTAssertEqual(settings.commandDecider, "local")
+        settings.setOpenRouterKey("k")
+        settings.setup = .cloudFlash
+        XCTAssertEqual(settings.commandDecider, "jev", "online modes ask Jev")
+        settings.setup = .onDevice
+        XCTAssertEqual(settings.commandDecider, "local", "Offline asks Decider on this Mac")
         XCTAssertTrue(makeCommandDecider(model: "jev", apiKey: "k") is JevDecider)
         XCTAssertEqual((makeCommandDecider(model: "google/gemini-3.5-flash-lite", apiKey: "k") as? ChatDecider)?.model,
                        "google/gemini-3.5-flash-lite")

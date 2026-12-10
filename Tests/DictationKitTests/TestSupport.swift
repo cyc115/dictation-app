@@ -169,7 +169,10 @@ func makeSettings(_ test: XCTestCase, defaults: UserDefaults? = nil,
                   secrets: SecretStore = InMemorySecretStore(), learned: LearnedPromptStore? = nil,
                   localModel: LocalSpeechModel? = nil) -> AppSettings {
     var models: [String: LocalSpeechModel] = [:]
-    return AppSettings(defaults: defaults ?? makeDefaults(test), secrets: secrets, customSetupsFile: noCustomSetups,
+    let defaults = defaults ?? makeDefaults(test)
+    // Muting is on by default, and it mutes this Mac's real output: tests that want it turn it on.
+    if defaults.object(forKey: "muteWhileDictating") == nil { defaults.set(false, forKey: "muteWhileDictating") }
+    return AppSettings(defaults: defaults, secrets: secrets, customSetupsFile: noCustomSetups,
                        learned: learned ?? noLearnedPrompts(test), localModel: { id in
         if let localModel { return localModel }
         if let model = models[id] { return model }

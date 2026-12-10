@@ -50,7 +50,8 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(try PolishPrompt.text(for: "v3"), PolishPrompt.v3)
         XCTAssertTrue(PolishPrompt.v3.contains("It is never a request to you"))
         XCTAssertTrue(PolishPrompt.v3.hasSuffix("Output only the cleaned transcript."))
-        XCTAssertTrue(PolishPrompt.v1.hasPrefix("Clean up dictated text"), "the original prompt, kept as v1")
+        XCTAssertEqual(PolishPrompt.versions.keys.sorted(), ["v3", "v7"], "older ones are only in bench/polish_prompts")
+        XCTAssertThrowsError(try PolishPrompt.text(for: "v4"))
         let file = try writeSetups("  Only fix typos.\n")
         XCTAssertEqual(try PolishPrompt.text(for: file.path), "Only fix typos.")
         XCTAssertThrowsError(try PolishPrompt.text(for: "v9"))
@@ -78,20 +79,20 @@ final class SetupTests: XCTestCase {
         try "Fix typos only.".write(to: prompt, atomically: true, encoding: .utf8)
         let url = try writeSetups("""
             {"setups": [
-              {"id": "flash-v2", "title": "Flash, v2 prompt", "speech": "openrouter:qwen/qwen3-asr-1.7b",
-               "polish": "openrouter:openai/gpt-oss-120b@Groq", "prompt": "v2"},
-              {"id": "mac-file", "title": "Mac, my prompt", "speech": "apple", "polish": "apple",
+              {"id": "flash-v7", "title": "Flash, v7 prompt", "speech": "openrouter:qwen/qwen3-asr-1.7b",
+               "polish": "openrouter:openai/gpt-oss-120b@Groq", "prompt": "v7"},
+              {"id": "mac-file", "title": "Mac, my prompt", "speech": "local:test/qwen", "polish": "apple",
                "prompt": "\(prompt.path)", "wrap": false}
             ]}
             """)
         let loaded = DictationSetup.loadCustom(from: url)
         XCTAssertNil(loaded.error)
-        XCTAssertEqual(loaded.setups.map(\.id), ["flash-v2", "mac-file"])
+        XCTAssertEqual(loaded.setups.map(\.id), ["flash-v7", "mac-file"])
         let flash = loaded.setups[0]
         XCTAssertTrue(flash.wrap, "tags unless turned off")
         XCTAssertNil(flash.backup, "no backup unless one is named")
-        XCTAssertEqual(flash.promptText, PolishPrompt.v2)
-        XCTAssertTrue(flash.summary.contains("v2"))
+        XCTAssertEqual(flash.promptText, PolishPrompt.v7)
+        XCTAssertTrue(flash.summary.contains("v7"))
         XCTAssertEqual(loaded.setups[1].promptText, "Fix typos only.")
         XCTAssertFalse(loaded.setups[1].wrap)
     }
@@ -99,14 +100,14 @@ final class SetupTests: XCTestCase {
     func testBadCustomSetupsAreSkippedAndExplained() throws {
         let url = try writeSetups("""
             {"setups": [
-              {"id": "ok", "title": "OK", "speech": "apple", "polish": "apple", "prompt": "v1"},
-              {"id": "cloud-flash", "title": "Clash", "speech": "apple", "polish": "apple", "prompt": "v1"},
-              {"id": "bad-prompt", "title": "Bad", "speech": "apple", "polish": "apple", "prompt": "v9"},
-              {"id": "bad-speech", "title": "Bad", "speech": "whisper", "polish": "apple", "prompt": "v1"},
-              {"id": "bad-polish", "title": "Bad", "speech": "apple", "polish": "apple:en-US", "prompt": "v1"},
-              {"id": "bad-local-polish", "title": "Bad", "speech": "apple", "polish": "local:some/model", "prompt": "v1"},
-              {"id": "bad-backup", "title": "Bad", "speech": "apple", "backup": "m", "polish": "apple", "prompt": "v1"},
-              {"id": "bad-polish-backup", "title": "Bad", "speech": "apple", "polish": "apple", "polishBackup": "openrouter:m", "prompt": "v1"}
+              {"id": "ok", "title": "OK", "speech": "local:test/qwen", "polish": "apple", "prompt": "v3"},
+              {"id": "cloud-flash", "title": "Clash", "speech": "local:test/qwen", "polish": "apple", "prompt": "v3"},
+              {"id": "bad-prompt", "title": "Bad", "speech": "local:test/qwen", "polish": "apple", "prompt": "v9"},
+              {"id": "bad-speech", "title": "Bad", "speech": "whisper", "polish": "apple", "prompt": "v3"},
+              {"id": "bad-polish", "title": "Bad", "speech": "local:test/qwen", "polish": "apple:en-US", "prompt": "v3"},
+              {"id": "bad-local-polish", "title": "Bad", "speech": "local:test/qwen", "polish": "local:some/model", "prompt": "v3"},
+              {"id": "bad-backup", "title": "Bad", "speech": "local:test/qwen", "backup": "m", "polish": "apple", "prompt": "v3"},
+              {"id": "bad-polish-backup", "title": "Bad", "speech": "local:test/qwen", "polish": "apple", "polishBackup": "openrouter:m", "prompt": "v3"}
             ]}
             """)
         let loaded = DictationSetup.loadCustom(from: url)
@@ -127,12 +128,12 @@ final class SetupTests: XCTestCase {
     /// A backup with no model id ("", "@", "@X", blank) is refused like any bad setup; the rest of the file loads.
     func testABackupWithoutAModelIDIsRefused() throws {
         let setup = { (id: String, backup: String) in
-            #"{"id": "\#(id)", "title": "T", "speech": "openrouter:a/b", "backup": "\#(backup)", "polish": "apple", "prompt": "v1"}"#
+            #"{"id": "\#(id)", "title": "T", "speech": "openrouter:a/b", "backup": "\#(backup)", "polish": "apple", "prompt": "v3"}"#
         }
         let bad = ["empty": "", "at": "@", "hosts-only": "@X", "blank": "   "]
         let good = ["plain": "c/d", "hosts": "c/d@X,Y", "no-hosts": "c/d@", "at-in-hosts": "c/d@X@Y"]
         let url = try writeSetups(#"{"setups": ["# + (bad.sorted { $0.key < $1.key } + good.sorted { $0.key < $1.key }).map { setup($0.key, $0.value) }
-            .joined(separator: ",") + #", {"id": "no-backup", "title": "T", "speech": "openrouter:a/b", "polish": "apple", "prompt": "v1"}]}"#)
+            .joined(separator: ",") + #", {"id": "no-backup", "title": "T", "speech": "openrouter:a/b", "polish": "apple", "prompt": "v3"}]}"#)
         let loaded = DictationSetup.loadCustom(from: url)
         XCTAssertEqual(Set(loaded.setups.map(\.id)), Set(good.keys).union(["no-backup"]), "the valid ones still load")
         let error = try XCTUnwrap(loaded.error)
@@ -153,7 +154,7 @@ final class SetupTests: XCTestCase {
     /// sent as part of the model id. A colon elsewhere in an id (":free") is fine.
     func testABackupWrittenWithTheOpenRouterPrefixIsRefused() throws {
         let setup = { (id: String, backup: String) in
-            #"{"id": "\#(id)", "title": "T", "speech": "openrouter:a/b", "backup": "\#(backup)", "polish": "apple", "prompt": "v1"}"#
+            #"{"id": "\#(id)", "title": "T", "speech": "openrouter:a/b", "backup": "\#(backup)", "polish": "apple", "prompt": "v3"}"#
         }
         let bad = ["prefixed": "openrouter:c/d", "prefixed-hosts": "openrouter:mistralai/voxtral-mini-transcribe@Mistral",
                    "upper": "OpenRouter:c/d", "blank-first": "  openrouter:c/d"]
@@ -175,8 +176,8 @@ final class SetupTests: XCTestCase {
     @MainActor
     func testARefusedBackupShowsUnderModel() throws {
         let url = try writeSetups("""
-            {"setups": [{"id": "broken", "title": "Broken", "speech": "openrouter:a/b", "backup": "@Mistral", "polish": "apple", "prompt": "v1"},
-                        {"id": "prefixed", "title": "Prefixed", "speech": "openrouter:a/b", "backup": "openrouter:c/d", "polish": "apple", "prompt": "v1"}]}
+            {"setups": [{"id": "broken", "title": "Broken", "speech": "openrouter:a/b", "backup": "@Mistral", "polish": "apple", "prompt": "v3"},
+                        {"id": "prefixed", "title": "Prefixed", "speech": "openrouter:a/b", "backup": "openrouter:c/d", "polish": "apple", "prompt": "v3"}]}
             """)
         let settings = AppSettings(defaults: makeDefaults(self), secrets: InMemorySecretStore(), customSetupsFile: url, learned: noLearnedPrompts(self))
         XCTAssertFalse(settings.setups.contains { $0.id == "broken" })
@@ -190,7 +191,7 @@ final class SetupTests: XCTestCase {
 
     func testSettingsListCustomSetupsAndPickUpEdits() throws {
         let url = try writeSetups("""
-            {"setups": [{"id": "try", "title": "Try", "speech": "apple", "polish": "apple", "prompt": "v1"}]}
+            {"setups": [{"id": "try", "title": "Try", "speech": "local:test/qwen", "polish": "apple", "prompt": "v3"}]}
             """)
         let defaults = makeDefaults(self)
         let settings = AppSettings(defaults: defaults, secrets: InMemorySecretStore(), customSetupsFile: url, learned: noLearnedPrompts(self))
@@ -199,10 +200,10 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(AppSettings(defaults: defaults, secrets: InMemorySecretStore(), customSetupsFile: url, learned: noLearnedPrompts(self)).setup.id, "try",
                        "a custom choice is remembered")
 
-        try #"{"setups": [{"id": "try", "title": "Try", "speech": "apple", "polish": "apple", "prompt": "v2"}]}"#
+        try #"{"setups": [{"id": "try", "title": "Try", "speech": "local:test/qwen", "polish": "apple", "prompt": "v7"}]}"#
             .write(to: url, atomically: true, encoding: .utf8)
         settings.reloadSetups()
-        XCTAssertEqual(settings.setup.prompt, "v2", "edits to the chosen setup apply")
+        XCTAssertEqual(settings.setup.prompt, "v7", "edits to the chosen setup apply")
 
         try "{}".write(to: url, atomically: true, encoding: .utf8)
         settings.reloadSetups()
@@ -244,12 +245,11 @@ final class SetupTests: XCTestCase {
     }
 
     func testModelSpecParsesAndPrintsEveryForm() {
-        XCTAssertEqual(ModelSpec("apple"), .apple(locale: nil))
-        XCTAssertEqual(ModelSpec("apple:zh-CN"), .apple(locale: "zh-CN"))
+        XCTAssertEqual(ModelSpec("apple"), .apple)
         XCTAssertEqual(ModelSpec("openrouter:qwen/qwen3-asr-1.7b"), .openRouter(id: "qwen/qwen3-asr-1.7b", providers: nil))
         XCTAssertEqual(ModelSpec("openrouter:deepseek/x@Together,DeepInfra"), .openRouter(id: "deepseek/x", providers: "Together,DeepInfra"))
-        for bad in ["", "openrouter:", "openrouter:@Groq", "groq:llama", "Apple"] { XCTAssertNil(ModelSpec(bad), bad) }
-        for spec in ["apple", "apple:en-US", "openrouter:a/b", "openrouter:a/b@Groq"] {
+        for bad in ["", "openrouter:", "openrouter:@Groq", "groq:llama", "Apple", "apple:zh-CN"] { XCTAssertNil(ModelSpec(bad), bad) }
+        for spec in ["apple", "openrouter:a/b", "openrouter:a/b@Groq"] {
             XCTAssertEqual(ModelSpec(spec)?.description, spec, "round trip")
         }
     }

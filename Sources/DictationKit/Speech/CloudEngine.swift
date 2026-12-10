@@ -26,9 +26,10 @@ final class CloudEngine: RecordingEngine, DictationEngine {
     /// Not used: OpenRouter's transcription endpoint takes no prompt.
     var context = SpeechContext.none
 
-    /// Set up for `setup`'s speech model as the app runs it; `backupWhenSlow` is the "Backup model
-    /// when slow" setting.
-    func use(_ setup: DictationSetup, apiKey: String, backupWhenSlow: Bool) {
+    /// Set up for `setup`'s speech model as the app runs it: with the setup's backup, if it has one
+    /// (always on since 1.0.395: it cut Cloud Flash's p95 from 9.35 s to 1.20 s, bench/README.md).
+    /// `backupWhenSlow: false` only for the latency bench's comparison without it.
+    func use(_ setup: DictationSetup, apiKey: String, backupWhenSlow: Bool = true) {
         model = setup.speechRoute ?? model
         backupModel = backupWhenSlow ? setup.backupRoute : nil
         backupWait = setup.backupWait

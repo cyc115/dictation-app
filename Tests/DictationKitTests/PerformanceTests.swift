@@ -18,6 +18,19 @@ final class PerformanceTests: XCTestCase {
         }
     }
 
+    /// Every pasted dictation is logged right after the paste (`UsageLog.record`): the caller only
+    /// encodes one line; the write happens off its thread.
+    func testUsageLogRecordOnTheMainThread() {
+        let log = UsageLog(file: makeTempURL(self, "events.jsonl"))
+        let event = UsageEvent.dictation(mode: "cloud-flash", chosen: "cloud-flash", spoke: 4.2, transcribe: 0.8, polish: 0.4,
+                                         speech: ModelAnswer(main: "a/b"), polished: ModelAnswer(main: "c/d"),
+                                         text: String(repeating: "word ", count: 200), sent: false, entry: UUID())
+        assertFaster(than: 0.000_5, iterations: 500, "usage log: record one dictation") {
+            log.record(event)
+        }
+        log.flush()
+    }
+
     /// Intelligent mic selection judges every buffer of every open mic (~47×/s each, four mics open).
     func testMicSelectorPerBuffer() {
         var selector = MicSelector(mics: 4)

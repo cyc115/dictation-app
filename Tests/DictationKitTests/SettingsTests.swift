@@ -10,7 +10,8 @@ final class SettingsTests: XCTestCase {
         XCTAssertFalse(s.polishEnabled)
         XCTAssertEqual(s.microphoneUID, "")
         XCTAssertTrue(s.interactionSounds, "sounds default on")
-        XCTAssertFalse(s.muteWhileDictating)
+        XCTAssertTrue(AppSettings(defaults: makeDefaults(self), secrets: InMemorySecretStore(), customSetupsFile: noCustomSetups,
+                                  learned: noLearnedPrompts(self)).muteWhileDictating, "on by default")
         XCTAssertEqual(s.appearance, .system)
         XCTAssertFalse(s.showInDock)
     }

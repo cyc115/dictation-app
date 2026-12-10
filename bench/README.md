@@ -25,7 +25,7 @@ paths** (`Sources/DictationKit/Debug/LatencyProbe.swift`), so it includes everyt
 
 | stage | from → to | |
 |:--|:--|:--|
-| transcription | stop pressed → raw text | cloud: close the WAV, upload, wait for the API (`CloudEngine.stop()`); on-device: clip plays in real time like the mic, then `SpeechEngine.stop()` waits for the final result |
+| transcription | stop pressed → raw text | cloud: close the WAV, upload, wait for the API (`CloudEngine.stop()`); on-device: the clip goes in, then `LocalEngine.stop()` runs the model on the recording |
 | AI polish | raw text → polished text | `PolishService`; every polish model runs on the same transcript, in shuffled order |
 | turnaround | stop pressed → text ready to paste | transcription + polish **of the same dictation**; the percentiles are of those sums (adding separate p95s overstates the tail). Paste (~10 ms) not included |
 
@@ -44,8 +44,7 @@ bench/suite.py latency run --simulate                 # fake timings: try the re
 ```
 
 - **Models.** Speech: `local` (On-device: Qwen3-ASR on this Mac), `flash`, `flash+backup`,
-  `apple` / `apple-zh` (Apple Speech, en-US / zh-CN), or any `local:<Hugging Face id>` /
-  `apple:<locale>` / `openrouter:<id>`. `+backup` has the "Backup model when slow"
+  or any `local:<Hugging Face id>` / `openrouter:<id>`. `+backup` has the "Backup model when slow"
   setting on (the app's default) for those dictations; `--backup` interleaves `flash` and `flash+backup`
   in one run, so both see the same network, and the report counts how often the backup answered. Polish: `none`, `apple`, or any OpenRouter chat model
   `openrouter:<id>` (the app only offers on-device polish today; the benchmark tells you whether a
@@ -111,8 +110,8 @@ bench/suite.py polish run -m setup:cloud-flash --corrections --prompt-file ~/Lib
   one of yours in `setups.json`) runs a Settings → Model setup's polish exactly as the app does.
 - **Key:** the bench's own, `$OPENROUTER_BENCH_API_KEY` (in `~/.secrets`, chezmoi), never the app's.
 - **Prompts:** each model gets the prompt its setup uses in the app (`apple`: On-device's; cloud
-  models: Cloud Flash's), or `--prompt-file` (see `polish_prompts/`, versions `v1`–`v4` and `v7`, identical to
-  `PolishPrompt` in `Setups.swift`; a test checks). The transcript goes in `<transcript>` tags, as
+  models: Cloud Flash's), or `--prompt-file` (see `polish_prompts/`, versions `v1`–`v4` and `v7`; `v3` and `v7`
+  are identical to `PolishPrompt` in `Setups.swift`, a test checks; the app no longer has the others). The transcript goes in `<transcript>` tags, as
   the app sends it; `--no-wrap` sends it bare, to compare. On-device uses `v3`, Cloud Flash `v7` (both in tags);
   `v7` on Apple's model left 2 of 11 traps alone vs `v3`'s 8 (Oct 31).
 - **Teacher bake-off:** which model should write learned prompts (`LearnController.teacherModel`)?
@@ -244,7 +243,8 @@ bench/suite.py history report --details       # hits and misses WITH your text: 
 - **Prompts (part 1):** every arm runs under the setup's active learned prompt (tuned on these fixes,
   so it may know the terms already) and its base prompt (before any tune), reported side by side;
   base only when no learned prompt is active. `--prompts learned,base` (the default); it also takes any
-  built-in version by name, the setup's model with that version's text (`--prompts learned,base,v4`:
+  version in `polish_prompts/` by name, the setup's model with that version's text (one the app no
+  longer has goes to the harness as text) (`--prompts learned,base,v4`:
   v7, the built-in, names terms itself, so v4 is the term-free baseline). A version that is the base or
   learned prompt runs once. Prompts and arms run back to
   back per dictation (arms per clip in part 2), in a seeded order.

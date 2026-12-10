@@ -126,8 +126,9 @@ final class HistoryBenchTests: XCTestCase {
         func body(_ prompt: String) -> String { prompt.range(of: "\n\n", options: .backwards).map { String(prompt[..<$0.lowerBound]) } ?? prompt }
         XCTAssertEqual(systems.filter { $0.hasPrefix(body(DictationSetup.cloudFlash.promptText)) }.count,
                        job.polish.filter { $0.prompt == "base" }.count, "Cloud Flash's own prompt for the base trials")
-        XCTAssertEqual(systems.filter { $0.hasPrefix(body(try! PolishPrompt.text(for: "v4"))) }.count,
-                       job.polish.filter { $0.prompt == "v4" }.count, "the built-in v4 for the v4 trials")
+        XCTAssertNil(PolishPrompt.versions["v4"], "v4 is only in bench/polish_prompts now")
+        XCTAssertEqual(systems.filter { $0.hasPrefix(body(job.promptTexts!["v4"]!)) }.count,
+                       job.polish.filter { $0.prompt == "v4" }.count, "the job's v4 text for the v4 trials")
         XCTAssertEqual(StubURLProtocol.sent.first?.value(forHTTPHeaderField: "X-Title"), "DictationApp", "names its app")
         XCTAssertEqual(polish.compactMap { $0["cost"] as? Double }.reduce(0, +), 0.001 * Double(job.polish.count), accuracy: 1e-9)
 

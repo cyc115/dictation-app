@@ -103,7 +103,7 @@ final class LearnController: ObservableObject {
     }
 
     /// The vocabulary a tune would run with now (from memory; `learn()` re-reads the file first).
-    private var terms: Vocabulary { vocabulary.vocabulary(enabled: settings.vocabularyEnabled) }
+    private var terms: Vocabulary { vocabulary.vocabulary() }
 
     /// The fixes a tune takes: `maxFixes` corrections, yours newest first, then unreviewed `auto` ones
     /// (made by an earlier build, still in your History).
@@ -157,7 +157,7 @@ final class LearnController: ObservableObject {
                                      corrections: running.cases.count, vocabulary: running.vocabulary)
         }
         if phase != nil, let baseline { return baseline }
-        return store.measurement(setup: setup.id, prompt: setup.prompt, vocabulary: vocabulary.fingerprint(enabled: settings.vocabularyEnabled))
+        return store.measurement(setup: setup.id, prompt: setup.prompt, vocabulary: vocabulary.fingerprint())
     }
 
     /// The scores on the rings: the result's, else the active learned prompt's (learned on this setup),

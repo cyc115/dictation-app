@@ -189,8 +189,6 @@ final class VocabularyLearnControllerTests: XCTestCase {
         XCTAssertEqual(fx.controller.measured?.vocabulary, fx.vocabulary.fingerprint(enabled: true))
         fx.vocabulary.recordUses([claude.id: 3])
         XCTAssertNotNil(fx.controller.measured, "uses don't make it stale")
-        fx.settings.vocabularyEnabled = false
-        XCTAssertNil(fx.controller.measured, "Use vocabulary off: the one kept was made with terms, so it's stale too")
     }
 }
 

@@ -30,7 +30,6 @@ struct SettingsView: View {
             VocabularySection(settings: settings, editStats: services.editWatcher.stats, onShowVocabulary: onShowVocabulary)
             HistorySection(settings: settings, history: services.history, archive: services.archive)
             UpdatesSection(updates: services.updates)
-            ExperimentalSection(settings: settings)
         }
         .formStyle(.grouped)
         .onTabShown {
@@ -42,17 +41,12 @@ struct SettingsView: View {
     }
 }
 
-/// Settings › General: appearance, launch at login, Dock icon.
+/// Settings › General: launch at login, Dock icon. (Appearance has no row: `DictationApp settings set appearance dark`.)
 private struct GeneralSection: View {
     @ObservedObject var settings: AppSettings
 
     var body: some View {
         Section {
-            SettingRow("Appearance", "Choose between light and dark modes.") {
-                Picker("Appearance", selection: $settings.appearance) {
-                    ForEach(AppearanceMode.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-            }
             SettingRow("Launch app at login", settings.loginItemNeedsApproval
                        ? "Waiting for approval in System Settings → General → Login Items."
                        : "Open DictationApp automatically when your Mac starts.") {

@@ -73,12 +73,15 @@ def swift_string(name: str, swift: Path = SWIFT) -> str:
 
 
 def prompt_text(ref: str, learned: Path = LEARNED) -> str:
-    """A prompt version ("v3", PolishPrompt in Setups.swift; "v5", learned from your corrections in
-    `learned`) or a prompt file, as DictationSetup reads it."""
+    """A prompt version ("v3", PolishPrompt in Setups.swift; "v4", an older one only in polish_prompts/;
+    "v8", learned from your corrections in `learned`) or a prompt file, as DictationSetup reads it."""
     if re.fullmatch(r"v\d+", ref):
         try:
             return swift_string(ref)
         except AttributeError:
+            old = CASES.parent / f"polish_prompts/{ref}.txt"
+            if old.exists():
+                return old.read_text().strip()
             for p in (json.loads(learned.read_text())["prompts"] if learned.exists() else []):
                 if p["version"] == ref:
                     return p["text"].strip()

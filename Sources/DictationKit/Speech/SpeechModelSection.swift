@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Settings › Speech model: the setup, its on-device model or cloud API key, and the backup model.
+/// Settings › Speech model: the setup (mode), its on-device model and which one Offline hears you
+/// with, or the cloud API key. A slow cloud model's backup is always on (`CloudEngine.use`).
 struct SpeechModelSection: View {
     @ObservedObject var settings: AppSettings
     @State private var askForKey = false
@@ -26,16 +27,19 @@ struct SpeechModelSection: View {
             }
             .accessibilityIdentifier("speech.model")  // the row, its description and any problem in setups.json
             if let id = settings.setup.localModelID {
+                if id == DictationSetup.onDevice.localModelID {
+                    SettingRow("On-device speech", OnDeviceSpeech.detail) {
+                        Picker("On-device speech", selection: $settings.onDeviceSpeech) {
+                            ForEach(OnDeviceSpeech.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                }
                 LocalModelRow(model: settings.localModel(id))
                 if let route = settings.routeModel(id) {  // Auto route: Qwen, for what Nano hears as Chinese
                     LocalModelRow(model: route, title: "On-device model for Chinese")
                 }
-            }
-            SettingRow("Backup model when slow", settings.setup.backupHelp ?? "Only works with cloud models.",
-                       available: settings.setup.backup != nil) {
-                Toggle("Backup model when slow", isOn: Binding(
-                    get: { settings.effectiveBackup },
-                    set: { settings.backupWhenSlow = $0 }))
             }
             if settings.setup.usesCloud {
                 SettingRow("Cloud API key", settings.hasOpenRouterKey

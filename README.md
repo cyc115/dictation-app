@@ -68,7 +68,7 @@ dictation right after it's pasted, the pasted text as you left it waits in Corre
 *Waiting for you*. **Accept** makes it a correction (with a "captured" badge; the Learn tile counts
 "28 yours · 12 captured"), **Dismiss** drops it. Until you accept it, it trains nothing; its word
 changes do count toward vocabulary, as a correction's would. Every captured edit waits for your
-Accept, with or without *Ask a model about my fixes*. The app reads the text box back where
+Accept, even where the judge (below) asks a model about it. The app reads the text box back where
 the app says what's in it, and otherwise follows your keys, giving up at anything it can't follow
 (a click, a shortcut, an input method). It stops at Return, when you switch box or app, at your
 next dictation, after 30 s without a key, or after 2 minutes. Nothing waits on it: the paste and your keys go
@@ -100,7 +100,7 @@ dictations. The tab's **Seen in your edits** shows terms on their way in ("2 of
 3"), with **Add now** and dismiss; a dismissed term never comes back. With vocabulary off, nothing
 is added. The count is a setting with no row: `DictationApp settings set vocabularyLearnAfter 5`.
 
-**Ask a model about my fixes** (Settings › Vocabulary, off by default) tells a misheard word from a
+On the cloud setups, *Learn from my edits* also asks a model about your fixes (the judge), which tells a misheard word from a
 change of style or of mind. When the app is idle and 5 fixes wait (or one has waited 10 minutes, or
 you open Vocabulary or Corrections), it asks a cloud model about each word change: Claude Sonnet
 5.5, 10 fixes a request (`DictationApp settings set judgeModel <model id>` picks another). Nothing
@@ -119,8 +119,8 @@ that polishes on this Mac) it's unavailable, nothing is sent, and the rules abov
 
 ### Detailed analytics: where the wait went
 
-Home shows words dictated, time saved and where a typical dictation's time goes. Settings → *Show
-detailed analytics* adds your recent dictations one by one: each line is the time, a bar of the
+Home shows words dictated, time saved and where a typical dictation's time goes, then your recent
+dictations one by one: each line is the time, a bar of the
 wait split into transcribing and polishing, and the wait. Hover a line for a card with the rest: how
 long you spoke, each part's model, what the backup did, and any error. A line where a request failed
 (a backup that's gone, a host error, polish that ran out of time) has a small red dot, and the Models
@@ -138,9 +138,11 @@ isn't counted in the waits.
   Off by default (menu bar → AI polish). If it fails or takes over 6 s, you get your unpolished text.
 - **Dictate and send.** Command & Enter, while dictating, stops, pastes and presses Return.
 - **History**, grouped by day and searchable, kept only on your Mac for as long as you choose.
-- **Lots of options.** Hold to talk or tap to toggle, apps where the hotkey is paused (e.g. games),
-  mute audio while dictating, launch at login, and [your own model setups](docs/custom-setups.md); every setting can be
-  changed [from the command line](docs/command-line.md), e.g. by Hammerspoon when you unplug.
+- **Few switches, sensible defaults.** Hold to talk or tap to toggle, apps where the hotkey is paused (e.g. games),
+  launch at login, and [your own model setups](docs/custom-setups.md). Other audio is muted while you dictate.
+  Every setting, including the ones with no row in Settings (`appearance`, `interactionSounds`,
+  `muteWhileDictating`, `vocabularySpeechHint`), can be changed [from the command line](docs/command-line.md),
+  e.g. by Hammerspoon when you unplug.
 
 ## Requirements
 
@@ -171,11 +173,10 @@ cd dictation-app
 ```
 
 `build.sh` signs the app with a self-signed certificate that it creates once and reuses, so macOS
-keeps the app's permissions when you rebuild. Then grant three permissions:
+keeps the app's permissions when you rebuild. Then grant two permissions:
 
 1. **Microphone**: prompted at first launch.
-2. **Speech Recognition**: prompted at first launch.
-3. **Accessibility**: System Settings → Privacy & Security → Accessibility → turn on DictationApp.
+2. **Accessibility**: System Settings → Privacy & Security → Accessibility → turn on DictationApp.
    This lets the app see the hotkey and paste text. Relaunch the app afterwards.
 
 ## Usage
@@ -207,7 +208,7 @@ Online sends audio to OpenRouter when you stop recording; Max Speed sends only t
 `~/Library/Application Support/DictationApp/secrets.json`, readable only by your user account.
 Online's Qwen runs only on PrimeIntellect (OpenRouter's other host for it, DeepInfra, stalls for
 minutes at a time). If it hasn't answered after a couple of seconds, a backup model on another host
-(Voxtral Mini, on Mistral) is asked too and the first answer is used (Settings → *Backup model when slow*).
+(Voxtral Mini, on Mistral) is asked too and the first answer is used (always on).
 
 ## Commands
 
@@ -232,7 +233,7 @@ Your own commands are the scripts in `~/Library/Application Support/DictationApp
 **Commands** tab lists them and the built-ins, searchable from the toolbar and yours sorted by name
 or last use, each with how it has gone (times used, its last run, why it failed); there you turn a
 script off or on, delete it (asked first, then to the Trash) and open its folder or the error log.
-Command mode itself is switched on in Settings. The folder is read afresh for every command, so a
+Command mode is always on once it can decide (your API key, or Decider on this Mac). The folder is read afresh for every command, so a
 new script works right away; one named like a built-in is skipped.
 
 `create` ("create command, tile the window to the left half", "新建命令 现在几点") has DeepSeek V4.1
@@ -264,19 +265,19 @@ What it prints first is shown in the pill (“Volume 40%”); exiting with an er
 line it wrote to stderr. The decision model, TypeSafe's Jev through OpenRouter's decisions API,
 answers multiple-choice questions, so a command takes one of its listed choices rather than free
 text. It sees what you said and each command's description and choices, never the scripts.
-Settings › Experimental › **Decide commands on this Mac** asks Perplexity's free
-[Decider for Mac](https://docs.perplexity.ai/docs/decisions/decider-for-mac) instead, on this Mac
-(no key, no network; about 0.9 s a command, to Jev's 0.2 s); the row under it links to the download.
+In Offline (chosen, or standing in when there's no internet) commands follow the mode: Perplexity's free
+[Decider for Mac](https://docs.perplexity.ai/docs/decisions/decider-for-mac) decides them instead, on this Mac
+(no key, no network; about 0.9 s a command, to Jev's 0.2 s); Settings › Commands then shows whether it's ready and links to the download.
 
 ## Privacy
 
 - The mic is on **only** while you're dictating, never in the background.
 - With Offline, your audio and dictations never leave your Mac: no polish, Corrections
   suggestion, Learn or judge call goes to the cloud. The exception is command mode, which you set up
-  yourself: it sends what you say as a command to its model when that is a cloud one (unless
-  *Decide commands on this Mac* is on; `create` always goes online, and `fix` opens a Claude Code
+  yourself: in Online and Max Speed it sends what you say as a command to a cloud model (in Offline,
+  Decider decides it on this Mac; `create` always goes online, and `fix` opens a Claude Code
   session).
-- Checking for updates (once a day; Settings › Updates turns it off) fetches the latest release's
+- Checking for updates (once a day, always on) fetches the latest release's
   appcast from GitHub, which sends nothing about you but your IP address and the app's version.
 - Audio is thrown away once it's transcribed, unless you turn on *Keep recordings* (commands'
   go in `Recordings/Commands`). Those, and your history, stay in `~/Library/Application Support/DictationApp/`.
@@ -288,9 +289,9 @@ Settings › Experimental › **Decide commands on this Mac** asks Perplexity's 
   command's runs and errors, and the code it reads to Anthropic. Commands are saved beside your history, in `history-commands.json`.
 - *Learn from my edits* (off by default) keeps only the pasted text and how you left it, on its
   History entry; never your keys or anything else in the text box. It doesn't watch password
-  fields, apps where secure input is on, or the apps in *Pause in these apps*, and sends nothing
-  anywhere unless *Ask a model about my fixes* is on. Per-app counts (no text) are in `edit-watch.json`.
-- *Ask a model about my fixes* (off by default) sends each fix (what the app wrote and what you
+  fields, apps where secure input is on, or the apps in *Pause in these apps*. On Offline it sends
+  nothing anywhere; on the cloud setups it also asks the judge (next). Per-app counts (no text) are in `edit-watch.json`.
+- On the cloud setups, *Learn from my edits* (off by default) also sends each fix (what the app wrote and what you
   changed it to: your corrections and captured edits) and your vocabulary's terms to OpenRouter on
   the cloud setups (whether or not AI polish is on). On Offline it sends nothing, and
   isn't asked of Apple Intelligence either. Text you type by hand never left
@@ -300,6 +301,11 @@ Settings › Experimental › **Decide commands on this Mac** asks Perplexity's 
   out from each correction are kept with it in your history. Its terms go where polish already goes:
   OpenRouter on the cloud setups, Apple Intelligence on-device. With cloud polish and an API key,
   Corrections' suggested text and Learn also send them to OpenRouter, as they do your corrections.
+- A usage log (`Telemetry/events.jsonl`, at most 16 MB with its older half) records what you do, so
+  settings and defaults can be tuned from data: each setting change, the mode, models and waits of
+  each dictation, cancels and failures, which command ran, and how many words a fix changed. It holds
+  no dictated text, no command words, no terms and no key, and nothing in it is ever sent.
+  `DictationApp telemetry` sums it up (`--days 30`, `--json`); `tail` and `path` show the rest.
 - Learning a prompt sends your corrections (the transcript, what the app wrote, what you wanted),
   including captured edits you accepted (and any an earlier build let train unreviewed), to the cloud
   models, like any cloud dictation. Learned prompts stay in
@@ -358,5 +364,5 @@ Contributor and agent conventions are in [`AGENTS.md`](AGENTS.md).
 ## Uninstall
 
 Delete `/Applications/DictationApp.app`, remove it from System Settings → Privacy & Security →
-Accessibility, Microphone and Speech Recognition, and optionally delete
+Accessibility and Microphone (and Speech Recognition, if an older version asked for it), and optionally delete
 `~/Library/Application Support/DictationApp/`.

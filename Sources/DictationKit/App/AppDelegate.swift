@@ -1,6 +1,5 @@
 import AppKit
 import AVFoundation
-import Speech
 import ApplicationServices
 
 // MARK: - Entry point
@@ -10,7 +9,7 @@ public enum DictationAppMain {
 
     @MainActor
     public static func run() {
-        if let status = SettingsCommand.runIfRequested() ?? VocabularyCommand.runIfRequested() { exit(status) }
+        if let status = SettingsCommand.runIfRequested() ?? VocabularyCommand.runIfRequested() ?? UsageCommand.runIfRequested() { exit(status) }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         self.delegate = delegate
@@ -90,6 +89,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         exclusion.onChange = { [weak self] in self?.updateStatusIcon(); self?.updateMenu() }
         exclusion.start()
         preloadLocalModel()
+        // Every setting as it is at launch, so the usage log says what was in use between changes.
+        // Later, so launch itself isn't slowed.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [services] in
+            var launch = UsageEvent(.launch)
+            launch.version = AppVersion.current.version
+            launch.settings = services.settings.snapshot
+            services.usage.record(launch)
+        }
         services.updates.relaunch.isBusy = { [weak self] in (self?.dictation.isBusy ?? false) || (self?.services.readAloud.isBusy ?? false) }
         services.intake.isBusy = { [weak self] in self?.dictation.isBusy ?? false }
         dictation.editWatcher = services.editWatcher
@@ -265,25 +272,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 enum Permissions {
     static func requestAll(completion: @escaping (Bool) -> Void) {
         AVCaptureDevice.requestAccess(for: .audio) { micGranted in
-            SFSpeechRecognizer.requestAuthorization { status in
-                let speechGranted = (status == .authorized)
-                let axGranted = AXIsProcessTrusted()
-                DispatchQueue.main.async {
-                    completion(micGranted && speechGranted && axGranted)
-                }
-            }
+            let axGranted = AXIsProcessTrusted()
+            DispatchQueue.main.async { completion(micGranted && axGranted) }
         }
     }
 
     static func showInstructions() {
         let alert = NSAlert()
-        alert.messageText = "DictationApp needs 3 permissions"
+        alert.messageText = "DictationApp needs 2 permissions"
         alert.informativeText = """
             1. Microphone — allowed via the system prompt at launch.
-            2. Speech Recognition — allowed via the system prompt at launch.
-               (If you denied either: System Settings → Privacy & Security → \
-               Microphone / Speech Recognition → enable DictationApp, then relaunch.)
-            3. Accessibility — System Settings → Privacy & Security → Accessibility → \
+               (If you denied it: System Settings → Privacy & Security → \
+               Microphone → enable DictationApp, then relaunch.)
+            2. Accessibility — System Settings → Privacy & Security → Accessibility → \
                enable DictationApp. Needed for the hotkey, the mouse buttons and pasting text.
 
             The mic opens only while you dictate. On-device is completely private; \

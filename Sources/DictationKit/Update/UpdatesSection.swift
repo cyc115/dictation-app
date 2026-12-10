@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings › Updates: check daily for a new GitHub release, and check (or install) now.
+/// Settings › Updates: the version, and check (or install) now. A daily check is always on (`Updates.start`).
 struct UpdatesSection: View {
     @ObservedObject var updates: Updates
     var version = AppVersion.current.version
@@ -8,12 +8,6 @@ struct UpdatesSection: View {
 
     var body: some View {
         Section {
-            SettingRow("Check for updates automatically", "Look for a new release once a day. A new one shows in the menu bar menu and here; nothing installs until you say so.",
-                       available: updates.isAvailable) {
-                Toggle("Check for updates automatically", isOn: Binding(
-                    get: { updates.automaticallyChecks },
-                    set: { updates.automaticallyChecks = $0 }))
-            }
             SettingRow("Version \(version)", detail, available: updates.isAvailable) {
                 if updates.available != nil {
                     Button("Install…") { updates.checkNow() }.keyboardShortcut(.defaultAction)

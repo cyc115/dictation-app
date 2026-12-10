@@ -24,12 +24,6 @@ struct AudioSection: View {
                 Toggle("Intelligent mic selection", isOn: $settings.intelligentMicSelection)
                     .accessibilityIdentifier("settings.intelligentMic")
             }
-            SettingRow("Interaction sounds", "Play sounds for key actions like start/stop.") {
-                Toggle("Interaction sounds", isOn: $settings.interactionSounds)
-            }
-            SettingRow("Mute when dictating", "Automatically silence other audio while you dictate.") {
-                Toggle("Mute when dictating", isOn: $settings.muteWhileDictating)
-            }
         } header: {
             Label("Audio", systemImage: "mic")
         }

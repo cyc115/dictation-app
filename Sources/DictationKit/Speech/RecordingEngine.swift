@@ -4,7 +4,6 @@ import Foundation
 /// Records the mic to a 16 kHz WAV while dictating, for engines that transcribe the whole dictation
 /// once you stop: `CloudEngine` uploads it, `LocalEngine` runs the on-device model on it.
 class RecordingEngine {
-    var isBatch: Bool { true }
     /// Set while "Keep recordings" is on: finished recordings go here instead of being deleted.
     var archive: RecordingArchive?
     /// Set with `archive`, before each dictation: the polish half of its JSON.

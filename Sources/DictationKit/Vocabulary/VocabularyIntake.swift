@@ -84,13 +84,13 @@ final class VocabularyIntake {
     func tabShown() { runIfIdle(tab: true) }
 
     /// The judge is on and can run: changes then wait for its verdicts instead of counting by the rules.
-    private var judge: FixJudgeBackend? { settings.judgeFixes ? judgeBackend() : nil }
+    private var judge: FixJudgeBackend? { settings.learnFromEdits ? judgeBackend() : nil }
 
     /// Runs a pass now, unless a dictation (or a pass) is in progress.
     func runIfIdle(tab: Bool = false) {
         guard !running, !isBusy() else { return }
         if !held.isEmpty {
-            if settings.judgeFixes { history.applyVerdicts(held) }  // turned off meanwhile: not used
+            if settings.learnFromEdits { history.applyVerdicts(held) }  // turned off meanwhile: not used
             held = []
         }
         running = true
@@ -108,7 +108,7 @@ final class VocabularyIntake {
                 // fix that's gone (and learning can't be taken back). Try again later.
                 guard Self.fixes(self.history.entries) == Self.fixes(entries) else { return self.scheduleAfterIdle() }
                 if !intakes.isEmpty { self.history.setIntakes(intakes) }
-                self.vocabulary.updateCandidates(support, learnAfter: self.settings.vocabularyEnabled ? self.settings.vocabularyLearnAfter : nil)
+                self.vocabulary.updateCandidates(support, learnAfter: self.settings.vocabularyLearnAfter)
                 self.passes += 1
                 if let again { return self.runIfIdle(tab: again || tab) }
                 self.judgeIfDue(tab: tab)
@@ -138,7 +138,7 @@ final class VocabularyIntake {
             return x != y ? x < y : a > b
         }
         let batch = order.prefix(FixJudge.batchSize).map { pending[$0] }
-        let terms = vocabulary.vocabulary(enabled: settings.vocabularyEnabled).promptTerms
+        let terms = vocabulary.vocabulary().promptTerms
         judging = true
         batches += 1
         send { [weak self] in
@@ -162,7 +162,7 @@ final class VocabularyIntake {
     /// A batch came back. Sent for a tab shown and useful, the next pass judges what's left too.
     private func judged(_ batch: [JudgeItem], _ outcome: Outcome, tab: Bool) {
         judging = false
-        guard settings.judgeFixes else { return }  // turned off meanwhile: its answer isn't used
+        guard settings.learnFromEdits else { return }  // turned off meanwhile: its answer isn't used
         let results: [FixJudge.Judged]
         switch outcome {
         case .failed(let countsATry):

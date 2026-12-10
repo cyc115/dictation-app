@@ -128,9 +128,11 @@ struct Setting<Value: SettingValue> {
         settings.defaults.object(forKey: key).flatMap(Value.init(stored:)) ?? fallback
     }
 
-    fileprivate func save(_ value: Value, in settings: AppSettings) {
+    fileprivate func save(_ newValue: Value, in settings: AppSettings) {
+        let old = value(in: settings).text
         settings.objectWillChange.send()
-        settings.defaults.set(value.stored, forKey: key)
+        settings.defaults.set(newValue.stored, forKey: key)
+        settings.logChange(key, from: old, to: newValue.text)
         settings.onChange?()
     }
 }
@@ -166,6 +168,29 @@ extension Setting: AnySetting {
 final class AppSettings: ObservableObject {
     var onChange: (() -> Void)?
     fileprivate let defaults: UserDefaults
+    /// Where changes are logged (`UsageLog`): the off one until `AppServices` hands in the real one,
+    /// so what `init` sets up is never logged as a change.
+    var usage: UsageLog = .off
+    /// Set while re-reading what another process saved: that process logged the change already.
+    private var reloading = false
+
+    /// Logs a setting's change (nothing when it didn't change, or while `reloading`).
+    func logChange(_ name: String, from: String, to: String) {
+        guard !reloading, let event = UsageEvent.setting(name, from: from, to: to) else { return }
+        usage.record(event)
+    }
+
+    /// Every setting as text, for the launch event: the setup, each `@Setting`, then the rest (the key
+    /// only as set or not).
+    var snapshot: [String: String] {
+        var all = Dictionary(entries.map { ($0.name, $0.value) }) { first, _ in first }
+        all["setup"] = setup.id
+        all["launchAtLogin"] = launchAtLogin.text
+        all["excludedApps"] = String(excludedApps.count)
+        all["openRouterKey"] = hasOpenRouterKey ? "set" : "not set"
+        for (name, on) in builtInChoices { all["builtInCommands." + name] = on.text }
+        return all
+    }
 
     @Setting("hotkey", default: .fn) var hotkey: Hotkey
     @Setting("activationMode", default: .hold) var mode: ActivationMode
@@ -176,8 +201,6 @@ final class AppSettings: ObservableObject {
     @Setting("mouseEnterButton", default: .button6) var mouseEnterButton: MouseButton
     /// Command & Enter has a key or button.
     var hasCommandTrigger: Bool { commandHotkey != .off || mouseEnterButton != .off }
-    /// The Enter button, pressed when you're not dictating, starts a command (`CommandMode`). On by default.
-    @Setting("commandMode", default: true) var commandModeEnabled: Bool
     /// What picks the command: "jev" (TypeSafe's decision model), or an OpenRouter chat model id
     /// (bench/suite.py commands compares them). No Settings row: `defaults write com.mikechen.DictationApp commandModel <id>`.
     @Setting("commandModel", default: "jev") var commandModel: String
@@ -186,24 +209,22 @@ final class AppSettings: ObservableObject {
     /// `defaults write com.mikechen.DictationApp correctionModel <id>`, or `DictationApp settings set correctionModel <id>`.
     @Setting("correctionModel", default: CorrectionSuggester.defaultModel) var correctionModel: String
     @Setting("aiPolishEnabled", default: false) var polishEnabled: Bool
-    /// Vocabulary (`VocabularyStore`): what the speech model mishears is replaced by your terms, and
-    /// polish is told them. On by default; with no terms it changes nothing.
-    @Setting("vocabularyEnabled", default: true) var vocabularyEnabled: Bool
     /// Also give the 20 most useful terms to the on-device speech models as context words
     /// (`SpeechContext`, `Vocabulary.speechWords`). Off by default: on real recordings (Nov 22,
     /// bench/results/history/README.md) the on-device model once wrote the term list instead of what
     /// was said (1 of 25), though the synthetic run showed no harm (bench/results/local/README.md);
     /// and each term adds a little wait. When the model writes the list back, `SpeechContext.isEcho`
     /// catches it and `LocalSpeechModel.transcribe` transcribes again without the context.
+    /// No Settings row since 1.0.395: `DictationApp settings set vocabularySpeechHint on`.
     @Setting("vocabularySpeechHint", default: false) var vocabularySpeechHint: Bool
-    /// Watch how you edit a dictation right after it's pasted (`EditWatcher`) and keep it as a captured
-    /// fix, waiting in Corrections for your Accept. Off by default: it reads the text box you typed into.
+    /// Learn from my edits: watch how you edit a dictation right after it's pasted (`EditWatcher`) and
+    /// keep it as a captured fix, waiting in Corrections for your Accept; and, on the cloud setups,
+    /// ask a model what each word change of a fix was: misheard, style, a change of mind or unclear
+    /// (`FixJudge`), when the app is idle. Off by default: it reads the text box you typed into, and
+    /// on a cloud setup sends your corrections and captured edits (what the app wrote, what you changed
+    /// it to) to OpenRouter. On a setup that polishes on this Mac nothing is sent (`FixJudge.backend`).
+    /// (It was two switches until 1.0.395; the judge's was `judgeFixes`.)
     @Setting("learnFromEdits", default: false) var learnFromEdits: Bool
-    /// Ask a model what each word change of a fix was: misheard, style, a change of mind or unclear
-    /// (`FixJudge`), when the app is idle. Off by default: it sends your corrections and captured
-    /// edits (what the app wrote, what you changed it to) to OpenRouter. Cloud setups only: on one that
-    /// polishes on this Mac nothing is sent (`FixJudge.backend`).
-    @Setting("judgeFixes", default: false) var judgeFixes: Bool
     /// The OpenRouter model that judges fixes on the cloud setups; blank is the default. No Settings row: `DictationApp settings set judgeModel <id>`.
     @Setting("judgeModel", default: FixJudge.defaultModel) var judgeModel: String
     /// A term fixed in this many different dictations is learned (`VocabularyIntake`). No Settings
@@ -214,26 +235,23 @@ final class AppSettings: ObservableObject {
     /// Also record from the other wired and built-in mics, move a dictation to whichever hears you
     /// clearly better, and make it the Microphone setting.
     @Setting("intelligentMicSelection", default: true) var intelligentMicSelection: Bool
+    /// No Settings row since 1.0.395 (`DictationApp settings set interactionSounds off`).
     @Setting("interactionSounds", default: true) var interactionSounds: Bool
-    @Setting("muteWhileDictating", default: false) var muteWhileDictating: Bool
+    /// Silences other audio while you dictate. On by default and no Settings row since 1.0.395
+    /// (`DictationApp settings set muteWhileDictating off`).
+    @Setting("muteWhileDictating", default: true) var muteWhileDictating: Bool
+    /// No Settings row since 1.0.395: follows the system (`DictationApp settings set appearance dark`).
     @Setting("appearance", default: .system) var appearance: AppearanceMode
     @Setting("showInDock", default: false) var showInDock: Bool
     /// Save each dictation's audio and transcript on this Mac, for benchmarks (RecordingArchive).
     @Setting("keepRecordings", default: false) var keepRecordings: Bool
-    /// Also ask a faster model when the cloud model is slow (AdaptiveBackup). On by default:
-    /// in an interleaved run it cut Cloud Flash's p95 from 9.35 s to 1.20 s (bench/README.md).
-    @Setting("backupWhenSlow", default: true) var backupWhenSlow: Bool
-    /// Home also shows recent dictations' waits, model by model (RecentLatencyView). Off by default:
-    /// it's for finding a slow model, not something most people need.
-    @Setting("showDetailedAnalytics", default: false) var showDetailedAnalytics: Bool
-    /// Experimental: text that arrives after you've switched away goes back to the box you dictated
-    /// into, then you're brought back (`GoBack`). On by default.
-    @Setting("pasteWhereDictated", default: true) var pasteWhereDictated: Bool
-    /// Experimental: every command is decided on this Mac by Perplexity's Decider (`LocalDecider`),
-    /// never online, whatever `commandModel` says. Off by default.
-    @Setting("localCommandDecider", default: false) var localCommandDecider: Bool
+    /// Commands are decided the way the mode in use works: on this Mac by Perplexity's Decider
+    /// (`LocalDecider`) in Offline (chosen, or standing in for lack of internet), else online by
+    /// `commandModel`. (Until 1.0.395 a switch, `localCommandDecider`.)
+    /// Read on the main thread, like every user of settings.
+    var decidesCommandsLocally: Bool { MainActor.assumeIsolated { !effectiveSetup.needsNetwork } }
     /// The model that decides commands now.
-    var commandDecider: String { localCommandDecider ? LocalDecider.name : commandModel }
+    var commandDecider: String { decidesCommandsLocally ? LocalDecider.name : commandModel }
     /// Experimental: which model the On-device setup hears you with: Qwen3-ASR 1.7B (the default),
     /// Cohere Transcribe 2 Nano, or Nano routed to Qwen when it hears Chinese (`OnDeviceSpeech`).
     @Setting("onDeviceSpeech", default: .qwen) var onDeviceSpeech: OnDeviceSpeech
@@ -243,7 +261,11 @@ final class AppSettings: ObservableObject {
 
     /// Settings → Model: speech model, polish model and prompt (DictationSetup).
     @Published var setup: DictationSetup {
-        didSet { defaults.set(setup.id, forKey: Self.setupKey); onChange?() }
+        didSet {
+            defaults.set(setup.id, forKey: Self.setupKey)
+            logChange("setup", from: oldValue.id, to: setup.id)
+            onChange?()
+        }
     }
     /// Whether the internet is there (`NetworkWatch`; not saved). Without it, a mode that needs it
     /// falls back to Offline (`effectiveSetup`).
@@ -282,16 +304,20 @@ final class AppSettings: ObservableObject {
     @Published private(set) var excludedApps: [ExcludedApp] {
         didSet {
             defaults.set(try? JSONFile.encoder.encode(excludedApps), forKey: Self.excludedAppsKey)
+            // How many, not which: the count says whether the feature is used.
+            logChange("excludedApps", from: String(oldValue.count), to: String(excludedApps.count))
             onChange?()
         }
     }
 
-    /// "Mouse button for Enter" was an on/off switch beside the button; off is now the button set to None.
+    /// 1.0.395's simpler Settings: these switches are always on, follow the mode, or joined Learn from
+    /// my edits. And "Mouse button for Enter" was an on/off switch beside the button (before 1.0.143,
+    /// still a public release); off is now the button set to None.
     private static func migrate(_ defaults: UserDefaults) {
-        // The experimental Cohere Nano switch became a choice: on is "Nano only".
-        if let nano = defaults.object(forKey: "cohereNano") as? Bool {
-            if nano, defaults.object(forKey: "onDeviceSpeech") == nil { defaults.set(OnDeviceSpeech.nano.rawValue, forKey: "onDeviceSpeech") }
-            defaults.removeObject(forKey: "cohereNano")
+        if defaults.bool(forKey: "judgeFixes") { defaults.set(true, forKey: "learnFromEdits") }
+        for gone in ["commandMode", "experimentalBackupWhenSlow", "streamWhileSpeaking", "vocabularyEnabled", "judgeFixes",
+                     "backupWhenSlow", "showDetailedAnalytics", "pasteWhereDictated", "localCommandDecider"] {
+            defaults.removeObject(forKey: gone)
         }
         guard let enabled = defaults.object(forKey: "mouseEnterEnabled") as? Bool else { return }
         if !enabled { defaults.set(MouseButton.off.rawValue, forKey: "mouseEnterButton") }
@@ -325,11 +351,9 @@ final class AppSettings: ObservableObject {
 
     var openRouterKey: String? { secrets.get(Self.openRouterAccount) }
     var hasOpenRouterKey: Bool { openRouterKey != nil }
-    /// Command mode is switched on and can run: a cloud model picks the command, so without the API
-    /// key it's off (greyed out in Settings) and the Enter button just presses Return.
-    var commandModeOn: Bool { commandModeEnabled && canDecideCommands }
-    /// A command can be decided: online with the key, or on this Mac without one.
-    var canDecideCommands: Bool { hasOpenRouterKey || localCommandDecider }
+    /// A command can be decided: online with the key, or on this Mac without one. Command mode is
+    /// always on (no switch since 1.0.395); without this the Enter button just presses Return.
+    var canDecideCommands: Bool { hasOpenRouterKey || decidesCommandsLocally }
 
     /// The built-in commands you switched on or off in the Commands tab, by name. Your choices, not
     /// just the ones turned off: a built-in you never touched is as it ships (`Command.defaultOn`).
@@ -352,6 +376,7 @@ final class AppSettings: ObservableObject {
     func setOn(_ on: Bool, builtIn command: Command) {
         objectWillChange.send()
         var choices = builtInChoices
+        logChange("builtInCommands." + command.name, from: isOn(command).text, to: on.text)
         choices[command.name] = on
         defaults.set(choices, forKey: Self.builtInChoicesKey)
         onChange?()
@@ -359,12 +384,12 @@ final class AppSettings: ObservableObject {
 
     func setOpenRouterKey(_ key: String?) {
         objectWillChange.send()
+        let had = hasOpenRouterKey
         secrets.set(key?.trimmingCharacters(in: .whitespacesAndNewlines), for: Self.openRouterAccount)
+        // Only whether there is one, never the key.
+        logChange("openRouterKey", from: had ? "set" : "not set", to: hasOpenRouterKey ? "set" : "not set")
         onChange?()
     }
-
-    /// "Backup model when slow" only when it's on and the setup has a backup.
-    var effectiveBackup: Bool { backupWhenSlow && setup.backup != nil }
 
     /// Mirrors macOS's login-item state; change it with setLaunchAtLogin(_:).
     @Published private(set) var launchAtLogin = false
@@ -416,6 +441,8 @@ final class AppSettings: ObservableObject {
     /// from UserDefaults each time, so only views need telling; the setup, excluded apps and login
     /// item are re-read. Then `onChange` applies them, as if changed in Settings.
     func reloadFromDefaults() {
+        reloading = true
+        defer { reloading = false }
         objectWillChange.send()
         let excluded = Self.excludedApps(in: defaults)
         if excluded != excludedApps { excludedApps = excluded }
@@ -430,6 +457,7 @@ final class AppSettings: ObservableObject {
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {
+        logChange("launchAtLogin", from: launchAtLogin.text, to: enabled.text)
         do {
             if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {

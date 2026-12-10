@@ -172,7 +172,7 @@ struct MainView: View {
             .onTabHidden { selection.editing = nil }
             .onTabShown { services.intake.tabShown() }
         case .vocabulary: VocabularyView(store: services.vocabulary, learnAfter: settings.vocabularyLearnAfter,
-                                         learning: settings.vocabularyEnabled,
+                                         learning: true,
                                          search: searches[.vocabulary, default: ""])
             .onTabShown { services.intake.tabShown() }
         case .commands: CommandsView(mode: services.commands, settings: settings, history: history,
@@ -242,10 +242,8 @@ private struct HomeView: View {
                 }
                 let breakdown = TimeBreakdown(history.entries)
                 InsightsView(insights: insights, breakdown: breakdown)
-                if settings.showDetailedAnalytics {
-                    RecentLatencyView(entries: history.entries, failed: history.failed, usual: breakdown,
-                                      backupWait: settings.effectiveBackup ? settings.setup.backupWait : nil)
-                }
+                RecentLatencyView(entries: history.entries, failed: history.failed, usual: breakdown,
+                                  backupWait: settings.setup.backup == nil ? nil : settings.setup.backupWait)
             }
             .padding(24)
             .frame(maxWidth: 720, alignment: .leading)
