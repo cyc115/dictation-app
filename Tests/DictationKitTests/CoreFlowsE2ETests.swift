@@ -40,6 +40,8 @@ final class CoreFlowsE2ETests: XCTestCase {
     private var keys: [String] = []
     private var ran: [String] = []
     private let transcription = FakeTranscriptionClient(text: "send it to the docs folder")
+    /// What the on-device models hear, when not the fake runtime's " 帮我 build 一下 ".
+    private var localText: String?
 
     private func makeController(key: String? = "sk-test") -> DictationController {
         let secrets = InMemorySecretStore()
@@ -51,6 +53,7 @@ final class CoreFlowsE2ETests: XCTestCase {
             if let model = models[id] { return model }
             let runtime = FakeSpeechRuntime()
             runtime.directory = URL(fileURLWithPath: "/tmp/fake-model")
+            if let localText { runtime.text = localText }
             runtimes[id] = runtime
             let model = LocalSpeechModel(repo: id, runtime: runtime)
             model.onBattery = { false }
@@ -142,6 +145,22 @@ final class CoreFlowsE2ETests: XCTestCase {
         XCTAssertEqual(entry.setup, "max-speed")
         XCTAssertEqual(entry.raw, "帮我 build 一下")
         XCTAssertEqual(runtimes[nano]?.log.filter { $0 == "transcribe" }.count, 1)
+    }
+
+    /// Nano writes Traditional characters and polish didn't always convert them (Dec 9: 說, 裡, 沒, 嗎
+    /// came through in Max Speed): both the transcript and the polished text come out Simplified.
+    func testMaxSpeedPastesSimplifiedChinese() throws {
+        localText = " 我也雖說在裡面，沒有 backup 嗎 "
+        let controller = makeController()
+        controller.polishSession = stubPolish(answer: "我也虽说在裡面，沒有 backup model 嗎？")
+        settings.setup = .maxSpeed
+        dictate(controller)
+        XCTAssertEqual(pasted, ["我也虽说在里面，没有 backup model 吗？"])
+        XCTAssertEqual(try XCTUnwrap(history.entries.first).raw, "我也虽说在里面，没有 backup 吗")
+
+        settings.polishEnabled = false
+        dictate(controller)
+        XCTAssertEqual(pasted.last, "我也虽说在里面，没有 backup 吗", "without polish too")
     }
 
     func testOfflineStaysOnThisMac() throws {

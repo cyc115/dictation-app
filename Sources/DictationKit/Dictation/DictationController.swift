@@ -263,7 +263,7 @@ final class DictationController {
         let (polished, error, by) = await polisher.polishReporting(replaced.text)
         let seconds = ProcessInfo.processInfo.systemUptime - started
         // Again after polish: variants are learned from polished text, and polish can write one back.
-        let final = terms.apply(polished)
+        let final = terms.apply(polished.simplifiedChinese)
         return Refined(text: final.text, uses: replaced.uses.merging(final.uses, uniquingKeysWith: +), seconds: seconds, by: by, error: error)
     }
 
@@ -321,7 +321,7 @@ final class DictationController {
             let transcribedBy = dictation.engine.lastAnswer
             dictation.note?.transcribed(seconds: transcribed)
             guard let self else { return }
-            let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let raw = text.trimmingCharacters(in: .whitespacesAndNewlines).simplifiedChinese
             switch kind {
             case .command:
                 self.runCommand(raw, delivery: delivery)
