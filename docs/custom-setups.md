@@ -15,11 +15,11 @@ pick yours again once it's fixed.
 
 ```json
 {"setups": [
-  {"id": "flash-v2", "title": "Flash, v2 prompt",
+  {"id": "flash-v4", "title": "Flash, old v4 prompt",
    "speech": "openrouter:qwen/qwen3-asr-1.7b", "backup": "qwen/qwen3-asr-0.6b", "backupWait": 2,
-   "polish": "openrouter:openai/gpt-oss-120b@Groq", "prompt": "v2"},
+   "polish": "openrouter:openai/gpt-oss-120b@Groq", "prompt": "~/github/dictation-app/bench/polish_prompts/v4.txt"},
   {"id": "mac-my-prompt", "title": "On-device, my prompt",
-   "speech": "apple", "polish": "apple", "prompt": "~/prompts/mine.txt", "wrap": false}
+   "speech": "local:mlx-community/Qwen3-ASR-1.7B-8bit", "polish": "apple", "prompt": "~/prompts/mine.txt", "wrap": false}
 ]}
 ```
 
@@ -27,7 +27,7 @@ pick yours again once it's fixed.
 |---|---|
 | `speech` | `local:<Hugging Face id>` (on this Mac) or `openrouter:<model id>[@Provider[,Provider…]]`: only those hosts, in order |
 | `polish` | `apple`, or `openrouter:<model id>[@Provider[,Provider…]]`: only those hosts, in order, trying the next if one fails |
-| `prompt` | `v1`–`v4` or `v7` (from [`bench/polish_prompts/`](../bench/polish_prompts)) or the path to a text file |
+| `prompt` | `v3` or `v7` (the built-in setups' prompts), or the path to a text file, such as an older version in [`bench/polish_prompts/`](../bench/polish_prompts) (`v1`, `v2`, `v4`) |
 | `summary` | optional: a one-line description shown in Settings |
 | `backup` | optional, cloud speech only: an OpenRouter speech model also asked when the main one is slow, `<model id>[@Provider[,Provider…]]` without `openrouter:` (e.g. `mistralai/voxtral-mini-transcribe@Mistral`). It needs a model id: `""`, `"@"` or `"@Mistral"` gets the setup refused, and so does `openrouter:` in front (the one model field written without it). A suffix like `:free` is part of the id and fine. `"<model id>@"` names no host, as for `speech` |
 | `backupWait` | optional: seconds to wait before asking `backup` (default 2) |

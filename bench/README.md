@@ -110,8 +110,8 @@ bench/suite.py polish run -m setup:cloud-flash --corrections --prompt-file ~/Lib
   one of yours in `setups.json`) runs a Settings → Model setup's polish exactly as the app does.
 - **Key:** the bench's own, `$OPENROUTER_BENCH_API_KEY` (in `~/.secrets`, chezmoi), never the app's.
 - **Prompts:** each model gets the prompt its setup uses in the app (`apple`: On-device's; cloud
-  models: Cloud Flash's), or `--prompt-file` (see `polish_prompts/`, versions `v1`–`v4` and `v7`, identical to
-  `PolishPrompt` in `Setups.swift`; a test checks). The transcript goes in `<transcript>` tags, as
+  models: Cloud Flash's), or `--prompt-file` (see `polish_prompts/`, versions `v1`–`v4` and `v7`; `v3` and `v7`
+  are identical to `PolishPrompt` in `Setups.swift`, a test checks; the app no longer has the others). The transcript goes in `<transcript>` tags, as
   the app sends it; `--no-wrap` sends it bare, to compare. On-device uses `v3`, Cloud Flash `v7` (both in tags);
   `v7` on Apple's model left 2 of 11 traps alone vs `v3`'s 8 (Oct 31).
 - **Teacher bake-off:** which model should write learned prompts (`LearnController.teacherModel`)?
@@ -243,7 +243,8 @@ bench/suite.py history report --details       # hits and misses WITH your text: 
 - **Prompts (part 1):** every arm runs under the setup's active learned prompt (tuned on these fixes,
   so it may know the terms already) and its base prompt (before any tune), reported side by side;
   base only when no learned prompt is active. `--prompts learned,base` (the default); it also takes any
-  built-in version by name, the setup's model with that version's text (`--prompts learned,base,v4`:
+  version in `polish_prompts/` by name, the setup's model with that version's text (one the app no
+  longer has goes to the harness as text) (`--prompts learned,base,v4`:
   v7, the built-in, names terms itself, so v4 is the term-free baseline). A version that is the base or
   learned prompt runs once. Prompts and arms run back to
   back per dictation (arms per clip in part 2), in a seeded order.

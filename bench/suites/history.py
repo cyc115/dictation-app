@@ -407,6 +407,8 @@ def build_job(folder: Path, chosen: list[dict], kept: dict[str, Path], parts: li
         "parts": sorted(parts),
         "arms": list(arms),
         "prompts": list(prompts),
+        "promptTexts": {p: (POLISH_PROMPTS / f"{p}.txt").read_text().strip()
+                        for p in prompts if p not in ("learned", "base") and p not in app_versions()},
         "dictations": [{"id": d, "heldOut": held_out(vocabulary, d, history, sources), "recording": path(kept.get(d))} for d in ids],
         "polish": schedule_polish(ids, rounds, seed, arms, prompts) if 1 in parts else [],
         "speech": schedule_speech(speech_ids, seed) if 2 in parts else [],
@@ -426,12 +428,18 @@ def current_setup(data: Path) -> str:
     return found or FALLBACK_SETUP
 
 
-def builtin_versions(swift: Path = SETUPS_SWIFT) -> tuple[str, ...]:
-    """The keys of PolishPrompt.versions, read from the app's source: what --prompts takes besides learned and base."""
+def app_versions(swift: Path = SETUPS_SWIFT) -> tuple[str, ...]:
+    """The keys of PolishPrompt.versions, read from the app's source: the versions the app itself has."""
     found = re.search(r"static let versions = \[(.*?)\]", swift.read_text())
     if not found:
-        raise SystemExit(f"PolishPrompt.versions not found in {swift}: update history.builtin_versions")
+        raise SystemExit(f"PolishPrompt.versions not found in {swift}: update history.app_versions")
     return tuple(sorted(re.findall(r'"([^"]+)"\s*:', found.group(1)), key=_prompt_order))
+
+
+def builtin_versions(folder: Path = POLISH_PROMPTS) -> tuple[str, ...]:
+    """Every version in bench/polish_prompts: what --prompts takes besides learned and base. The app's own
+    (`app_versions`) are among them; the older ones go to the harness as text (`promptTexts`)."""
+    return tuple(sorted((p.stem for p in folder.glob("v*.txt")), key=_prompt_order))
 
 
 def replaced_setups(swift: Path = SETUPS_SWIFT) -> dict[str, str]:
@@ -443,8 +451,8 @@ def replaced_setups(swift: Path = SETUPS_SWIFT) -> dict[str, str]:
 
 
 def prompt_of(setup: dict, name: str) -> dict | None:
-    """{version, text} of one of part 1's prompts: learned, base, or a built-in version by name (its text from
-    bench/polish_prompts, for the estimate only: the harness sends the app's own)."""
+    """{version, text} of one of part 1's prompts: learned, base, or a version by name (its text from
+    bench/polish_prompts: identical to the app's own, or sent to the harness for one the app no longer has)."""
     if name in ("learned", "base"):
         return setup[name]
     path = POLISH_PROMPTS / f"{name}.txt"

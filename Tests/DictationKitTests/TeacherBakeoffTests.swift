@@ -41,7 +41,8 @@ final class TeacherBakeoffTests: XCTestCase {
         let cases = history.corrections.map { TuneCase(id: $0.id, input: $0.input, wanted: $0.correction ?? $0.text) }
         XCTAssertGreaterThanOrEqual(cases.count, 10, "LearnController.minimum")
 
-        let prompt = try PolishPrompt.text(for: env["BAKEOFF_PROMPT"] ?? "v4")
+        // v4, the default start, is only in bench/polish_prompts now: read as a prompt file.
+        let prompt = try PolishPrompt.text(for: env["BAKEOFF_PROMPT"] ?? repoRoot.appendingPathComponent("bench/polish_prompts/v4.txt").path)
         let folds = try env["BAKEOFF_FOLDS"].map { try XCTUnwrap(Int($0), "BAKEOFF_FOLDS must be a number") }
         let setup = DictationSetup.cloudFlash
         guard case .openRouter(let id, let providers) = ModelSpec(setup.polish) else { return XCTFail("Cloud Flash polishes through OpenRouter") }

@@ -8,9 +8,12 @@ from suites import polish
 
 def test_prompt_versions_match_their_benchmark_files():
     """The app sends exactly the prompts that were benchmarked (PolishPrompt in Setups.swift)."""
-    for version in ("v1", "v2", "v3", "v4", "v7"):
+    for version in ("v3", "v7"):
         benchmarked = (polish.CASES.parent / f"polish_prompts/{version}.txt").read_text().strip()
-        assert polish.prompt_text(version) == benchmarked, version
+        assert polish.swift_string(version) == benchmarked, version
+    for gone in ("v1", "v2", "v4"):  # older versions: only in polish_prompts/, still benchable
+        with pytest.raises(AttributeError):
+            polish.swift_string(gone)
     v1 = polish.prompt_text("v1")
     assert v1.startswith("Clean up dictated text: remove filler words (um, uh, like, you know), collapse")
     assert "\n" not in v1 and "\\" not in v1
@@ -303,7 +306,8 @@ def test_prompt_text_reads_learned_versions(tmp_path):
     learned.write_text(json.dumps({"active": {"cloud-flash": "v5"},
                                    "prompts": [{"version": "v5", "setup": "cloud-flash", "text": "Learned prompt.\n"}]}))
     assert polish.prompt_text("v5", learned) == "Learned prompt."
-    assert polish.prompt_text("v4", learned) == polish.swift_string("v4"), "built-ins first"
+    assert polish.prompt_text("v3", learned) == polish.swift_string("v3"), "the app's first"
+    assert polish.prompt_text("v4", learned).startswith("You clean up"), "then polish_prompts/"
     with pytest.raises(SystemExit, match="unknown prompt v9"):
         polish.prompt_text("v9", learned)
     with pytest.raises(SystemExit):

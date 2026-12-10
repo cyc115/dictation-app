@@ -424,6 +424,9 @@ def test_prompts_take_a_built_in_version(monkeypatch, capsys, tmp_path):
     """--prompts also takes any PolishPrompt version: the setup's model with that version's text."""
     assert h.builtin_versions() == ("v1", "v2", "v3", "v4", "v7")
     assert all((h.POLISH_PROMPTS / f"{v}.txt").exists() for v in h.builtin_versions()), "the estimate reads their text"
+    assert h.app_versions() == ("v3", "v7"), "the rest go to the harness as text"
+    texts = h.fixture_job()["promptTexts"]
+    assert list(texts) == ["v4"] and texts["v4"] == (h.POLISH_PROMPTS / "v4.txt").read_text().strip()
     refuse = no_network(monkeypatch)
     assert h.cmd_run(run_args("--parts", "1", "--prompts", "v4", "--dry-run", out=tmp_path), harness_run=refuse) == 0
     out = capsys.readouterr().out

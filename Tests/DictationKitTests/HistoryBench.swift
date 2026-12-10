@@ -11,7 +11,8 @@ struct HistoryBenchJob: Decodable {
         let heldOut: [VocabularyEntry]
         let recording: String?
     }
-    /// `prompt`: "learned" (the setup's active learned prompt), "base" (its built-in one) or a built-in version ("v4").
+    /// `prompt`: "learned" (the setup's active learned prompt), "base" (its built-in one) or a version by name
+    /// ("v3"; "v4", an older one the app no longer has, comes with its text in `promptTexts`).
     struct PolishTrial: Decodable { let round: Int; let id: UUID; let arm: String; let prompt: String }
     struct SpeechTrial: Decodable { let id: UUID; let arm: String }
 
@@ -19,6 +20,8 @@ struct HistoryBenchJob: Decodable {
     let vocabulary: String
     var learnedPrompts: String?
     let setups: String?
+    /// Versions only bench/polish_prompts still has, by name: their text.
+    var promptTexts: [String: String]? = nil
     let setup: String
     var maxCost: Double
     var parts: [Int]
@@ -131,15 +134,18 @@ final class HistoryBench {
         return (fellBack ? DictationSetup.cloudFlash : named, fellBack)
     }
 
-    /// Part 1's prompts by name: base, learned (nil when none is active), and each built-in version the
-    /// job names ("v4"): the setup with that version as its `prompt` and no learned text, as a setup
-    /// with `"prompt": "v4"` reads it (`promptText` → `PolishPrompt.text(for:)`).
+    /// Part 1's prompts by name: base, learned (nil when none is active), and each version the job names:
+    /// the setup with that version as its `prompt`. One the app has ("v3") reads as a setup with
+    /// `"prompt": "v3"` does (`promptText` → `PolishPrompt.text(for:)`); an older one ("v4") is the
+    /// job's text for it.
     func promptSetups(base: DictationSetup, learned: DictationSetup?) -> [String: DictationSetup?] {
         var found: [String: DictationSetup?] = ["base": base, "learned": learned]
-        for name in Set(job.polish.map(\.prompt)) where found[name] == nil && PolishPrompt.versions[name] != nil {
+        for name in Set(job.polish.map(\.prompt)) where found[name] == nil {
+            let text = job.promptTexts?[name]
+            guard PolishPrompt.versions[name] != nil || text != nil else { continue }
             var version = base
             version.prompt = name
-            version.learnedText = nil
+            version.learnedText = text
             found[name] = version
         }
         return found
