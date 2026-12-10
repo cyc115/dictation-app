@@ -63,7 +63,6 @@ final class DictationController {
     private(set) var finishing = 0
     var isBusy: Bool { dictating || finishing > 0 }
 
-    private let speech = SpeechEngine()
     private let cloud = CloudEngine()
     private var local: LocalEngine?
     /// A dictation: what it's for and what was chosen for it when it started.
@@ -122,9 +121,8 @@ final class DictationController {
             if let local { local.model = model } else { local = LocalEngine(model: model) }
             local?.routeTo = MainActor.assumeIsolated { settings.routeModel(id) }
             return local
-        case .apple(let locale):
-            speech.localeIdentifier = locale ?? "en-US"
-            return speech
+        case .apple:
+            return nil  // Apple's models only polish (`DictationSetup.validate`)
         case .openRouter, nil:
             guard let key = settings.openRouterKey, !key.isEmpty else { return nil }
             cloud.use(setup, apiKey: key)
@@ -314,10 +312,9 @@ final class DictationController {
         // Where the text goes, saved now in case you move on before it arrives.
         let target = kind == .text ? goBack.current() : nil
         if kind.canBeSent { lastDelivery = delivery }
-        // Cloud models transcribe after you stop: keep the pill up ("working") until text arrives.
+        // Every engine transcribes after you stop: keep the pill up ("working") until text arrives.
         // A command keeps it up until it has run.
-        let batch = dictation.engine.isBatch || kind.waitsInThePill
-        if batch { overlay.showProcessing() } else { overlay.hideUnlessMessage() }
+        overlay.showProcessing()
         // A new dictation may start before this one is delivered: everything below is this one's.
         dictation.engine.stop(completion: { [weak self] text in
             let transcribed = ProcessInfo.processInfo.systemUptime - stoppedAt
@@ -332,7 +329,7 @@ final class DictationController {
                 // With polish to come, the pill stays up until it's done: hiding it here and showing it
                 // again for the polish made it blink.
                 let polishing = dictation.polisher != nil && !raw.isEmpty
-                if batch && !polishing { self.overlay.hideUnlessMessage() }
+                if !polishing { self.overlay.hideUnlessMessage() }
                 self.insights.record(text: raw, duration: duration)
                 self.deliver(raw, from: dictation, duration: duration, transcribed: transcribed, transcribedBy: transcribedBy,
                              target: target, delivery: delivery)

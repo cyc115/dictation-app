@@ -18,8 +18,6 @@ enum DictationKind: Equatable {
     func archive(in archive: RecordingArchive) -> RecordingArchive {
         self == .text ? archive : archive.commands
     }
-    /// Whether the pill stays up after you stop, until it's done (a command shows how it went).
-    var waitsInThePill: Bool { self == .command }
     /// Whether the Enter button, right after the stop, sends it (presses Return once it's in).
     var canBeSent: Bool { self == .text }
     /// The dictation button stops it (a command is run with the Enter button or ✓ instead).

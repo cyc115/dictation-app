@@ -47,10 +47,11 @@ def test_plan_matches_what_the_app_decodes():
 def test_resolves_model_names():
     assert latency.resolve_stt("flash") == "openrouter:qwen/qwen3-asr-1.7b"
     assert latency.resolve_stt("flash+backup") == "openrouter:qwen/qwen3-asr-1.7b+backup"
-    assert latency.resolve_stt("apple:zh-CN") == "apple:zh-CN"
     assert latency.resolve_stt("openrouter:deepgram/nova-3") == "openrouter:deepgram/nova-3"
     with pytest.raises(SystemExit):
         latency.resolve_stt("whisper")
+    with pytest.raises(SystemExit):
+        latency.resolve_stt("apple:zh-CN")  # Apple's models only polish now
     assert latency.check_polish("openrouter:anthropic/claude-haiku-5.5")
     assert latency.title("apple") == "Apple on-device"
     with pytest.raises(SystemExit):
@@ -71,26 +72,16 @@ def test_default_clips_on_the_real_cases_include_the_long_dictations():
     assert len(picked) == 9
 
 
-def test_on_device_models_get_clips_in_their_language(fake_durations):
-    clips = [case("m", "mixed", 3), case("c", "chinese", 4), case("e1", "english", 2), case("e2", "english", 9)]
-    assert [c["id"] for c in latency.clips_for("apple:en-US", clips)] == ["e1", "e2", "e1", "e2"]
-    assert [c["id"] for c in latency.clips_for("apple:zh-CN", clips)] == ["m", "c", "m", "c"]
-    assert latency.clips_for("openrouter:x", clips) == clips
-    only_chinese = [case("c", "chinese", 4)]
-    assert latency.clips_for("apple:en-US", only_chinese) == only_chinese
-
-
 def test_plan_has_warmups_then_equal_interleaved_rounds(fake_durations):
     clips = [case("e1", "english", 2), case("m1", "mixed", 5), case("c1", "chinese", 1)]
-    stt = ["apple:en-US", "openrouter:a"]
+    stt = ["local:q", "openrouter:a"]
     trials = latency.plan_trials(stt, ["none", "apple", "openrouter:p"], clips, rounds=4, warmup=1, seed=3)
     warm = [t for t in trials if t["warmup"]]
-    assert [(t["stt"], t["clip"]) for t in warm] == [("apple:en-US", "e1"), ("openrouter:a", "c1")]
+    assert [(t["stt"], t["clip"]) for t in warm] == [("local:q", "c1"), ("openrouter:a", "c1")], "the shortest clip"
     assert trials[:2] == warm, "warm-ups go first"
     measured = [t for t in trials if not t["warmup"]]
     for s in stt:
         assert sum(t["stt"] == s for t in measured) == 3 * 4, "same sample count per speech model"
-    assert {t["clip"] for t in measured if t["stt"] == "apple:en-US"} == {"e1"}
     assert len({t["id"] for t in trials}) == len(trials)
     for t in trials:
         assert sorted(t["polish"]) == ["apple", "openrouter:p"], "'none' isn't sent to the app"
@@ -142,13 +133,13 @@ def test_merge_marks_missing_samples_as_errors():
 
 def test_simulated_run_saves_and_reports(tmp_path, capsys):
     assert SUITES["latency"].main(["run", "--simulate", "-r", "2", "--clip", "english-01", "--clip", "mixed-01",
-                                   "-s", "flash", "-s", "apple", "-P", "none", "-P", "apple", "--out", str(tmp_path)]) == 0
+                                   "-s", "flash", "-s", "local", "-P", "none", "-P", "apple", "--out", str(tmp_path)]) == 0
     saved = list(tmp_path.glob("*.json"))
     assert len(saved) == 1
     result = json.loads(saved[0].read_text())
     assert result["simulated"] and result["config"]["rounds"] == 2
     assert result["summary"]["transcription"]["openrouter:qwen/qwen3-asr-1.7b"]["n"] == 4
-    assert result["summary"]["turnaround"]["apple:en-US + apple"]["n"] == 4
+    assert result["summary"]["turnaround"]["local:mlx-community/Qwen3-ASR-1.7B-8bit + apple"]["n"] == 4
     capsys.readouterr()
     assert latency.main(["report", "--file", str(saved[0]), "--markdown", "--by-length"]) == 0
     out = capsys.readouterr().out

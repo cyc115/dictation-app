@@ -90,28 +90,35 @@ final class KeepRecordingsEngineTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(client.uploaded).path))
     }
 
-    func testOnDeviceDictationIsKeptOnlyWhenFinished() throws {
+    /// An on-device engine with a fake model that hears "帮我 build 一下".
+    @MainActor private func onDeviceEngine() -> LocalEngine {
+        let runtime = FakeSpeechRuntime()
+        runtime.directory = URL(fileURLWithPath: "/tmp/fake-model")
+        let model = LocalSpeechModel(repo: "test/qwen", runtime: runtime)
+        model.onBattery = { false }
+        return LocalEngine(model: model)
+    }
+
+    @MainActor func testOnDeviceDictationIsKeptOnlyWhenFinished() throws {
         let archive = RecordingArchive(directory: makeTempURL(self, "Recordings"))
-        let engine = SpeechEngine()
-        XCTAssertNil(engine.startRecording(), "nothing is written while Keep recordings is off")
-
+        let engine = onDeviceEngine()
         engine.archive = archive
-        engine.localeIdentifier = "zh-CN"
-        var recorder = try XCTUnwrap(engine.startRecording())
-        for _ in 0..<47 { recorder.append(makeBuffer(amplitude: 0.2)) }  // what the mic tap does
-        engine.finishRecording(transcript: "你好")
-        XCTAssertEqual(archive.recordings.count, 1)
-        let json = try String(contentsOf: archive.recordings[0].deletingPathExtension().appendingPathExtension("json"), encoding: .utf8)
-        XCTAssertTrue(json.contains("apple:zh-CN") && json.contains("你好"))
+        XCTAssertTrue(engine.beginRecording())
+        feedSpeech(engine)  // what the mic tap does
+        XCTAssertNil(stopAndWait(engine).error)
+        waitUntil { archive.recordings.count == 1 }
+        let saved = try info(archive.recordings[0])
+        XCTAssertEqual(saved.model, "local:test/qwen")
+        XCTAssertEqual(saved.transcript, "帮我 build 一下")
 
-        recorder = try XCTUnwrap(engine.startRecording())
-        for _ in 0..<47 { recorder.append(makeBuffer(amplitude: 0.2)) }
+        XCTAssertTrue(engine.beginRecording())
+        feedSpeech(engine)
         engine.cancel()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path), "cancelled dictations are thrown away")
+        XCTAssertEqual(archive.recordings.count, 1, "cancelled dictations are thrown away")
 
-        recorder = try XCTUnwrap(engine.startRecording())
-        recorder.append(makeBuffer(amplitude: 0.2))  // a tap of the key
-        engine.finishRecording(transcript: "")
+        XCTAssertTrue(engine.beginRecording())
+        engine.record(makeBuffer(amplitude: 0.2))  // a tap of the key
+        XCTAssertEqual(stopAndWait(engine).text, "")
         XCTAssertEqual(archive.recordings.count, 1, "too short to keep")
     }
 
@@ -142,18 +149,19 @@ final class KeepRecordingsEngineTests: XCTestCase {
         XCTAssertEqual(saved.model, "openrouter:qwen/qwen3-asr-1.7b")
     }
 
-    func testPolishFinishingBeforeTheRecordingIsKeptIsStillSaved() throws {
+    @MainActor func testPolishFinishingBeforeTheRecordingIsKeptIsStillSaved() throws {
         let archive = RecordingArchive(directory: makeTempURL(self, "Recordings"))
         let note = RecordingNote(polishModel: "apple:on-device")
         note.transcribed(seconds: 0.35)  // on-device: noted before the engine keeps it
         note.polished("hello", seconds: 1, error: "Apple Intelligence isn't available on this Mac.")
-        let engine = SpeechEngine()
+        let engine = onDeviceEngine()
         engine.archive = archive
         engine.note = note
-        let recorder = try XCTUnwrap(engine.startRecording())
+        XCTAssertTrue(engine.beginRecording())
         engine.note = RecordingNote(polishModel: nil)  // the next dictation starts first
-        for _ in 0..<47 { recorder.append(makeBuffer(amplitude: 0.2)) }
-        engine.finishRecording(transcript: "hello")
+        feedSpeech(engine)
+        XCTAssertNil(stopAndWait(engine).error)
+        waitUntil { archive.recordings.count == 1 }
         let saved = try info(try XCTUnwrap(archive.recordings.first))
         XCTAssertEqual(saved.polishEnabled, true, "uses the note from when this recording started")
         XCTAssertEqual(saved.polished, "hello")

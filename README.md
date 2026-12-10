@@ -173,11 +173,10 @@ cd dictation-app
 ```
 
 `build.sh` signs the app with a self-signed certificate that it creates once and reuses, so macOS
-keeps the app's permissions when you rebuild. Then grant three permissions:
+keeps the app's permissions when you rebuild. Then grant two permissions:
 
 1. **Microphone**: prompted at first launch.
-2. **Speech Recognition**: prompted at first launch.
-3. **Accessibility**: System Settings → Privacy & Security → Accessibility → turn on DictationApp.
+2. **Accessibility**: System Settings → Privacy & Security → Accessibility → turn on DictationApp.
    This lets the app see the hotkey and paste text. Relaunch the app afterwards.
 
 ## Usage
@@ -365,5 +364,5 @@ Contributor and agent conventions are in [`AGENTS.md`](AGENTS.md).
 ## Uninstall
 
 Delete `/Applications/DictationApp.app`, remove it from System Settings → Privacy & Security →
-Accessibility, Microphone and Speech Recognition, and optionally delete
+Accessibility and Microphone (and Speech Recognition, if an older version asked for it), and optionally delete
 `~/Library/Application Support/DictationApp/`.

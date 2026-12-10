@@ -288,7 +288,7 @@ final class FixJudgeTests: XCTestCase {
         settings.setup = cloudSpeechApplePolish
         XCTAssertTrue(cloudSpeechApplePolish.usesCloud)
         XCTAssertNil(FixJudge.backend(settings: settings))
-        let localSpeechCloudPolish = try setup(#"{"id": "b", "title": "B", "speech": "apple", "polish": "openrouter:deepseek/deepseek-v4.1-flash", "prompt": "v7"}"#)
+        let localSpeechCloudPolish = try setup(#"{"id": "b", "title": "B", "speech": "local:test/qwen", "polish": "openrouter:deepseek/deepseek-v4.1-flash", "prompt": "v7"}"#)
         settings.setup = localSpeechCloudPolish
         XCTAssertTrue(FixJudge.backend(settings: settings) is OpenRouterJudge)
     }

@@ -281,14 +281,15 @@ final class LocalSpeechTests: XCTestCase {
         try Data("""
             {"setups": [
               {"id": "small", "title": "Small", "speech": "local:mlx-community/Qwen3-ASR-0.6B-8bit", "polish": "apple", "prompt": "v3"},
-              {"id": "zh", "title": "Apple 中文", "speech": "apple:zh-CN", "polish": "apple", "prompt": "v3"},
-              {"id": "bad", "title": "Bad", "speech": "apple", "polish": "local:x/y", "prompt": "v3"}
+              {"id": "zh", "title": "Apple 中文", "speech": "apple", "polish": "apple", "prompt": "v3"},
+              {"id": "bad", "title": "Bad", "speech": "local:test/qwen", "polish": "local:x/y", "prompt": "v3"}
             ]}
             """.utf8).write(to: url)
         let loaded = DictationSetup.loadCustom(from: url)
-        XCTAssertEqual(loaded.setups.map(\.id), ["small", "zh"])
+        XCTAssertEqual(loaded.setups.map(\.id), ["small"])
         XCTAssertEqual(loaded.setups[0].localModelID, "mlx-community/Qwen3-ASR-0.6B-8bit")
         XCTAssertTrue(loaded.error?.contains("bad: polish must be") == true, loaded.error ?? "")
+        XCTAssertTrue(loaded.error?.contains("zh: speech must be \"local:") == true, "Apple's models only polish: \(loaded.error ?? "")")
     }
 
     // MARK: Settings

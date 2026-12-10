@@ -56,7 +56,7 @@ final class ModesTests: XCTestCase {
             #"{"id": "mine", "title": "Mine", "speech": "local:x/y", "polish": "openrouter:a/b", "prompt": "v7"}"#.utf8))
         XCTAssertTrue(cloudPolish.needsNetwork, "a custom setup with a cloud model")
         let local = try JSONFile.decoder.decode(DictationSetup.self, from: Data(
-            #"{"id": "mine", "title": "Mine", "speech": "apple", "polish": "apple", "prompt": "v3"}"#.utf8))
+            #"{"id": "mine", "title": "Mine", "speech": "local:test/qwen", "polish": "apple", "prompt": "v3"}"#.utf8))
         XCTAssertFalse(local.needsNetwork)
     }
 

@@ -3,7 +3,7 @@ import AVFoundation
 /// Keeps audio in one format: `fixed`, or else the first buffer's. Uses: the WAV's 16 kHz mono
 /// (`WAVRecorder`), a backup mic's kept audio (`MicCapture`), and one format for a whole dictation
 /// even when its mic changes mid-way (intelligent mic selection, a restart), for whatever reads it
-/// (Apple Speech, the WAV). Thread-safe: runs on whichever input's queue delivers.
+/// (the WAV). Thread-safe: runs on whichever input's queue delivers.
 final class FormatKeeper {
     private let fixed: AVAudioFormat?
     private var format: AVAudioFormat?

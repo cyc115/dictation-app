@@ -25,7 +25,7 @@ paths** (`Sources/DictationKit/Debug/LatencyProbe.swift`), so it includes everyt
 
 | stage | from → to | |
 |:--|:--|:--|
-| transcription | stop pressed → raw text | cloud: close the WAV, upload, wait for the API (`CloudEngine.stop()`); on-device: clip plays in real time like the mic, then `SpeechEngine.stop()` waits for the final result |
+| transcription | stop pressed → raw text | cloud: close the WAV, upload, wait for the API (`CloudEngine.stop()`); on-device: the clip goes in, then `LocalEngine.stop()` runs the model on the recording |
 | AI polish | raw text → polished text | `PolishService`; every polish model runs on the same transcript, in shuffled order |
 | turnaround | stop pressed → text ready to paste | transcription + polish **of the same dictation**; the percentiles are of those sums (adding separate p95s overstates the tail). Paste (~10 ms) not included |
 
@@ -44,8 +44,7 @@ bench/suite.py latency run --simulate                 # fake timings: try the re
 ```
 
 - **Models.** Speech: `local` (On-device: Qwen3-ASR on this Mac), `flash`, `flash+backup`,
-  `apple` / `apple-zh` (Apple Speech, en-US / zh-CN), or any `local:<Hugging Face id>` /
-  `apple:<locale>` / `openrouter:<id>`. `+backup` has the "Backup model when slow"
+  or any `local:<Hugging Face id>` / `openrouter:<id>`. `+backup` has the "Backup model when slow"
   setting on (the app's default) for those dictations; `--backup` interleaves `flash` and `flash+backup`
   in one run, so both see the same network, and the report counts how often the backup answered. Polish: `none`, `apple`, or any OpenRouter chat model
   `openrouter:<id>` (the app only offers on-device polish today; the benchmark tells you whether a

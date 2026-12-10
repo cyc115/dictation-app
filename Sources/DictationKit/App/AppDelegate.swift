@@ -1,6 +1,5 @@
 import AppKit
 import AVFoundation
-import Speech
 import ApplicationServices
 
 // MARK: - Entry point
@@ -273,25 +272,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 enum Permissions {
     static func requestAll(completion: @escaping (Bool) -> Void) {
         AVCaptureDevice.requestAccess(for: .audio) { micGranted in
-            SFSpeechRecognizer.requestAuthorization { status in
-                let speechGranted = (status == .authorized)
-                let axGranted = AXIsProcessTrusted()
-                DispatchQueue.main.async {
-                    completion(micGranted && speechGranted && axGranted)
-                }
-            }
+            let axGranted = AXIsProcessTrusted()
+            DispatchQueue.main.async { completion(micGranted && axGranted) }
         }
     }
 
     static func showInstructions() {
         let alert = NSAlert()
-        alert.messageText = "DictationApp needs 3 permissions"
+        alert.messageText = "DictationApp needs 2 permissions"
         alert.informativeText = """
             1. Microphone — allowed via the system prompt at launch.
-            2. Speech Recognition — allowed via the system prompt at launch.
-               (If you denied either: System Settings → Privacy & Security → \
-               Microphone / Speech Recognition → enable DictationApp, then relaunch.)
-            3. Accessibility — System Settings → Privacy & Security → Accessibility → \
+               (If you denied it: System Settings → Privacy & Security → \
+               Microphone → enable DictationApp, then relaunch.)
+            2. Accessibility — System Settings → Privacy & Security → Accessibility → \
                enable DictationApp. Needed for the hotkey, the mouse buttons and pasting text.
 
             The mic opens only while you dictate. On-device is completely private; \

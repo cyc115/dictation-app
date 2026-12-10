@@ -25,7 +25,7 @@ pick yours again once it's fixed.
 
 | Field | Value |
 |---|---|
-| `speech` | `apple[:<locale>]`, `local:<Hugging Face id>` (on this Mac), or `openrouter:<model id>[@Provider[,Provider…]]`: only those hosts, in order |
+| `speech` | `local:<Hugging Face id>` (on this Mac) or `openrouter:<model id>[@Provider[,Provider…]]`: only those hosts, in order |
 | `polish` | `apple`, or `openrouter:<model id>[@Provider[,Provider…]]`: only those hosts, in order, trying the next if one fails |
 | `prompt` | `v1`–`v4` or `v7` (from [`bench/polish_prompts/`](../bench/polish_prompts)) or the path to a text file |
 | `summary` | optional: a one-line description shown in Settings |

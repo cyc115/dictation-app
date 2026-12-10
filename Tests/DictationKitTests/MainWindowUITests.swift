@@ -114,7 +114,7 @@ final class KeptPagesTests: XCTestCase {
         let (hosted, selection) = host(.settings, settings: settings)
         selection.tab = .history
         hosted.settle()
-        try #"{"setups": [{"id": "try", "title": "Try", "speech": "apple", "polish": "apple", "prompt": "v1"}]}"#
+        try #"{"setups": [{"id": "try", "title": "Try", "speech": "local:test/qwen", "polish": "apple", "prompt": "v1"}]}"#
             .write(to: file, atomically: true, encoding: .utf8)
         XCTAssertFalse(settings.setups.contains { $0.id == "try" })
 

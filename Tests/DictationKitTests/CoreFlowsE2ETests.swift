@@ -9,7 +9,6 @@ private final class WithoutMic: DictationEngine {
     let real: RecordingEngine & DictationEngine
     init(_ real: RecordingEngine & DictationEngine) { self.real = real }
 
-    var isBatch: Bool { real.isBatch }
     var archive: RecordingArchive? { get { real.archive } set { real.archive = newValue } }
     var note: RecordingNote? { get { real.note } set { real.note = newValue } }
     var lastAnswer: ModelAnswer? { real.lastAnswer }

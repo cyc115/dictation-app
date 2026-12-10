@@ -9,7 +9,6 @@ Compare any OpenRouter transcription model against Apple's on-device models on t
 
   bench/bench.py synth                      # (re)generate TTS audio for the cases
   bench/bench.py run -m openrouter:meta/muse-voice-transcribe-1.0
-  bench/bench.py run -m apple:en-US -m apple:zh-CN   # needs ./build.sh (uses the installed app)
   bench/bench.py run -m openrouter:deepgram/nova-3?language=zh   # extra form fields after "?"
   bench/bench.py run -r 3 -m … -m …         # 3 repeats per clip → min/median/max wait
   bench/bench.py report                     # latest result per model, side by side
@@ -19,7 +18,7 @@ Compare any OpenRouter transcription model against Apple's on-device models on t
   bench/bench.py verify rec-… --text "what I actually said"   # then they count for accuracy
   bench/bench.py list
 
-Models: "openrouter:<model-id>", "apple:<locale>", or a local one on this Mac's GPU (MLX):
+Models: "openrouter:<model-id>", or a local one on this Mac's GPU (MLX):
 "parakeet:<hf-id>" (parakeet-mlx, e.g. parakeet:mlx-community/parakeet-tdt-0.6b-v2) or "mlx:<hf-id>"
 (any mlx-audio model, e.g. mlx:mlx-community/Qwen3-ASR-1.7B-8bit). Results: bench/results/*.json.
 Score: token error rate, where each Chinese character and each English word is one token
@@ -59,7 +58,6 @@ from harness import AUDIO, CASES, ROOT, error_rate, tokens, wav_seconds  # noqa:
 RECORDED = ROOT / "recorded.json"
 APP_RECORDINGS = Path.home() / "Library/Application Support/DictationApp/Recordings"
 RESULTS = ROOT / "results"
-APP = Path("/Applications/DictationApp.app")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/audio/transcriptions"
 CATEGORIES = ["mixed", "chinese", "english"]
 
@@ -338,49 +336,6 @@ def run_openrouter(spec: str, cases: list[dict], key: str, repeat: int, tag: str
     return out
 
 
-def run_apple(locale: str, cases: list[dict], repeat: int) -> list[list[dict]]:
-    runs = [run_apple_once(locale, cases) for _ in range(repeat)]
-    return [list(per_case) for per_case in zip(*runs)]
-
-
-def run_apple_once(locale: str, cases: list[dict]) -> list[dict]:
-    """Runs clips through the installed app's real SpeechEngine (needs its Speech permission)."""
-    if not APP.exists():
-        sys.exit(f"{APP} not found — run ./build.sh first")
-    with tempfile.TemporaryDirectory() as tmp:
-        plan, out = Path(tmp) / "plan.json", Path(tmp) / "out.jsonl"
-        # The app's latency probe (LatencyProbe.swift); clips play at real-time pace, like the mic.
-        plan.write_text(json.dumps({"pause": 0, "timeout": 60, "trials": [
-            {"id": c["id"], "file": str(AUDIO / f"{c['id']}.wav"), "stt": f"apple:{locale}", "polish": []}
-            for c in cases]}))
-        was_running = subprocess.run(["pgrep", "-x", "DictationApp"], capture_output=True).returncode == 0
-        subprocess.run(["pkill", "-x", "DictationApp"], capture_output=True)
-        time.sleep(0.5)
-        subprocess.run(["open", "-n", "--env", f"DICTATIONAPP_LATENCY_PLAN={plan}",
-                        "--env", f"DICTATIONAPP_LATENCY_OUT={out}", str(APP)], check=True)
-        deadline = time.monotonic() + 30 + sum(wav_seconds(AUDIO / f"{c['id']}.wav") + 5 for c in cases)
-        lines: list[str] = []
-        while time.monotonic() < deadline:
-            lines = out.read_text().splitlines() if out.exists() else []
-            if len(lines) >= len(cases):
-                break
-            time.sleep(0.5)
-        subprocess.run(["pkill", "-x", "DictationApp"], capture_output=True)
-        if was_running:
-            time.sleep(0.5)
-            subprocess.run(["open", str(APP)])
-    by_id = {r["id"]: r for r in map(json.loads, lines)}
-    results = []
-    for c in cases:
-        r = by_id.get(c["id"])
-        if r is None:
-            results.append({"text": "", "latency": None, "cost": 0.0, "error": "no result (timed out)"})
-        else:
-            results.append({"text": r["raw"], "latency": r.get("transcribe"), "cost": 0.0, "error": r.get("error")})
-        print(f"  · {c['id']:<12} {results[-1]['text'] or results[-1]['error']}", flush=True)
-    return results
-
-
 def run_local(engine: str, model_id: str, cases: list[dict], repeat: int) -> list[list[dict]]:
     """A model running on this Mac (MLX), via local_stt.py in its own uv environment. The model
     loads and warms up once; each run's latency is decoding from memory, from end of audio to text."""
@@ -452,14 +407,12 @@ def run_model(model: str, cases: list[dict], args, commit: str) -> Path:
     if kind == "openrouter":
         key = openrouter.key(args.key_env)
         raw = run_openrouter(name, cases, key, args.repeat, model.split("/")[-1][:18])
-    elif kind == "apple":
-        raw = run_apple(name or "en-US", cases, args.repeat)
     elif kind == "parakeet":
         raw = run_local("parakeet", name or "mlx-community/parakeet-tdt-0.6b-v2", cases, args.repeat)
     elif kind == "mlx":
         raw = run_local("mlx", name, cases, args.repeat)
     else:
-        raise SystemExit(f"unknown model {model!r}: use openrouter:<id>[?k=v], apple:<locale>, parakeet:<hf-id> or mlx:<hf-id>")
+        raise SystemExit(f"unknown model {model!r}: use openrouter:<id>[?k=v], parakeet:<hf-id> or mlx:<hf-id>")
     rows = [score_case(c, runs) for c, runs in zip(cases, raw)]
     result = {"model": model, "run_at": datetime.now().isoformat(timespec="seconds"), "commit": commit,
               "repeat": args.repeat, "summary": summarize(rows), "cases": rows}
@@ -581,7 +534,7 @@ def parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_synth)
     r = sub.add_parser("run", help="transcribe every case with one or more models and score them")
     r.add_argument("-m", "--model", action="append", required=True,
-                   help="openrouter:<id>, apple:<locale>, parakeet:<hf-id> or mlx:<hf-id>")
+                   help="openrouter:<id>, parakeet:<hf-id> or mlx:<hf-id>")
     r.add_argument("-c", "--category", action="append", choices=CATEGORIES, help="limit to category (repeatable)")
     r.add_argument("-l", "--level", action="append", type=int, choices=[1, 2, 3], help="limit to level (repeatable)")
     r.add_argument("-r", "--repeat", type=int, default=1, help="runs per clip (latency min/median/max)")

@@ -2,10 +2,10 @@ import AVFoundation
 import Foundation
 
 // Turnaround benchmark (bench/suite.py latency), also used for on-device accuracy (bench/suite.py
-// accuracy) and scripts/e2e-speech.sh. Times dictations through the app's real code
+// accuracy). Times dictations through the app's real code
 // paths, the same steps `AppDelegate.stopDictation` → `deliver` chains:
 //   transcribe: stop pressed → raw transcript (cloud: `CloudEngine.stop()` finishes the WAV and
-//               uploads it; on-device: `SpeechEngine.stop()` waits for the final result)
+//               uploads it; on-device: `LocalEngine.stop()` transcribes the recording)
 //   polish:     raw transcript → polished text (`PolishService.polished`)
 //
 // Launched by bench/suite.py with:
@@ -19,7 +19,7 @@ struct LatencyTrial: Decodable, Equatable {
     let id: String
     /// Audio clip (16 kHz mono WAV from bench/audio).
     let file: String
-    /// "apple:<locale>", "local:<Hugging Face id>", "openrouter:<model id>", or "openrouter:<model id>+backup" for the
+    /// "local:<Hugging Face id>", "openrouter:<model id>", or "openrouter:<model id>+backup" for the
     /// "Backup model when slow" setting on (the app's default).
     let stt: String
     /// Polish to time on this trial's transcript, in order: "apple", "openrouter:<model id>[@<Provider>]",
@@ -62,8 +62,6 @@ struct LatencySample: Encodable, Equatable {
     var polish: [Polish] = []
     /// Cloud only: the model whose transcript was used ("openrouter:<id>"), the backup if it won.
     var answeredBy: String?
-    /// Apple Speech only: each finished utterance as it came, while the clip played (scripts/e2e-speech.sh).
-    var utterances: [String]?
 }
 
 /// Runs trials one at a time and reports each one's sample on the main queue.
@@ -83,7 +81,6 @@ final class LatencyRunner {
     /// How long "+backup" trials wait before asking the backup; nil: the setup's (tests set a short one).
     var backupWait: TimeInterval?
 
-    private let speech = SpeechEngine()
     private var cloud: CloudEngine?
     private let clock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
 
@@ -105,7 +102,7 @@ final class LatencyRunner {
             return setup?.polishService(apiKey: apiKey, vocabulary: .none, onDevice: { OnDevicePolish(instructions: $0, wrap: $1) })
         }
         // Without a prompt override, each model gets its setup's prompt, as in the app.
-        if ModelSpec(spec) == .apple(locale: nil) {
+        if ModelSpec(spec) == .apple {
             return PolishService(backend: OnDevicePolish(instructions: instructions ?? DictationSetup.onDevice.promptText, wrap: wrap))
         }
         return DictationSetup.polishBackend(spec: spec, apiKey: apiKey,
@@ -116,7 +113,6 @@ final class LatencyRunner {
     /// Stops the trial in flight and deletes its recording (it timed out).
     func cancel() {
         cloud?.cancelUpload()
-        speech.cancel()
     }
 
     /// Plays the clip into the engine like the mic would, then times `stop()` → transcript.
@@ -176,16 +172,6 @@ final class LatencyRunner {
             let engine = LocalEngine(model: MainActor.assumeIsolated { .named(id) })
             MainActor.assumeIsolated { _ = engine.model.prepare() }
             time(engine) { "local:\(id)" }
-        case .apple(let locale?):
-            // Real-time pace, so the recognizer has kept up by the time you press stop, as with the mic.
-            let speech = self.speech
-            speech.localeIdentifier = locale
-            var error: String?
-            sample.utterances = []
-            speech.startFile(url, onUtterance: { sample.utterances?.append($0) }, onError: { error = $0 }, onEnd: {
-                let started = clock()
-                speech.stop { raw in finish(raw, started, error) }
-            })
         default:
             sample.error = "unknown speech model \(trial.stt)"
             completion(sample)

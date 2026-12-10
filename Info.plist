@@ -30,7 +30,5 @@
     <true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>DictationApp captures audio only while you hold the Fn key, to transcribe your speech on-device.</string>
-    <key>NSSpeechRecognitionUsageDescription</key>
-    <string>DictationApp uses on-device speech recognition to transcribe your dictation. Audio never leaves your Mac.</string>
 </dict>
 </plist>

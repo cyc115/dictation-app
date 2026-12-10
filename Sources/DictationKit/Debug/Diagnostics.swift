@@ -1,14 +1,14 @@
 import Foundation
 
 /// Developer diagnostics, enabled by environment variables when launching the app bundle (so the
-/// app's own Speech Recognition and microphone permissions apply). Runs a plan of dictations
+/// app's own microphone permission applies). Runs a plan of dictations
 /// through the app's real code paths, writes one result line per dictation, then quits
 /// (see LatencyProbe.swift):
 ///
 ///   open -n --env DICTATIONAPP_LATENCY_PLAN=plan.json --env DICTATIONAPP_LATENCY_OUT=out.jsonl \
 ///           /Applications/DictationApp.app
 ///
-/// Used by bench/suite.py (latency, polish, accuracy) and scripts/e2e-speech.sh.
+/// Used by bench/suite.py (latency, polish, accuracy).
 ///
 /// Mic warm-up (scripts/mic-warmup.sh): opens one mic through the app's real `MicCapture` and
 /// writes how long it took to send audio and real (non-zero) audio, as one JSON line, then quits:

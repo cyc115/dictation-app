@@ -143,18 +143,17 @@ struct SpeechRoute: Hashable {
     var hasModelID: Bool { !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
-/// A model as setups and benchmarks name it: "apple" (Apple's on-device models; "apple:<locale>"
-/// names a speech language), "local:<Hugging Face id>" (a speech model run on this Mac with MLX,
+/// A model as setups and benchmarks name it: "apple" (Apple's on-device model, polish only),
+/// "local:<Hugging Face id>" (a speech model run on this Mac with MLX,
 /// `LocalSpeechModel`) or "openrouter:<model id>[@Provider[,Provider…]]".
 enum ModelSpec: Equatable, CustomStringConvertible {
-    case apple(locale: String?)
+    case apple
     case local(id: String)
     /// `providers`: only these OpenRouter hosts, in order, comma-separated; nil lets OpenRouter route.
     case openRouter(id: String, providers: String?)
 
     init?(_ spec: String) {
-        if spec == "apple" { self = .apple(locale: nil); return }
-        if spec.hasPrefix("apple:") { self = .apple(locale: String(spec.dropFirst("apple:".count))); return }
+        if spec == "apple" { self = .apple; return }
         if spec.hasPrefix("local:") {
             let id = String(spec.dropFirst("local:".count))
             guard !id.isEmpty else { return nil }
@@ -184,7 +183,7 @@ enum ModelSpec: Equatable, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .apple(let locale): return locale.map { "apple:\($0)" } ?? "apple"
+        case .apple: return "apple"
         case .local(let id): return "local:\(id)"
         case .openRouter(let id, let providers): return "openrouter:" + SpeechRoute(id: id, hosts: providers).name
         }
@@ -203,8 +202,8 @@ struct SetupError: LocalizedError, Equatable {
 /// what prompt. The built-in modes are below, one JSON entry each (Online, Max Speed, Offline); more
 /// can be added in `customFile` to try other combinations.
 ///
-/// Models are named as in bench/: speech "local:<Hugging Face id>" (on this Mac), "apple[:<locale>]"
-/// (Apple Speech) or "openrouter:<id>"; polish "apple" or "openrouter:<id>[@Provider]" (`@Groq` pins
+/// Models are named as in bench/: speech "local:<Hugging Face id>" (on this Mac) or
+/// "openrouter:<id>"; polish "apple" or "openrouter:<id>[@Provider]" (`@Groq` pins
 /// a fast host).
 struct DictationSetup: Codable, Hashable, Identifiable {
     let id: String
@@ -270,7 +269,7 @@ struct DictationSetup: Codable, Hashable, Identifiable {
         if case .local(let id) = ModelSpec(speech) { return id }
         return nil
     }
-    var polishesOnDevice: Bool { ModelSpec(polish) == .apple(locale: nil) }
+    var polishesOnDevice: Bool { ModelSpec(polish) == .apple }
     /// Speech or polish goes to the cloud, so the cloud API key is needed.
     var usesCloud: Bool { isCloud || !polishesOnDevice }
 
@@ -317,15 +316,15 @@ struct DictationSetup: Codable, Hashable, Identifiable {
         if id.isEmpty || title.isEmpty { throw SetupError("every setup needs an id and a title") }
         func check(_ field: String, _ value: String, apple: Bool) throws {
             switch ModelSpec(value) {
-            case .apple(locale: nil) where apple, .openRouter: return
-            case .apple where field == "speech", .local where field == "speech": return
+            case .apple where apple, .openRouter: return
+            case .local where field == "speech": return
             default:
-                let allowed = field == "speech" ? "\"local:<Hugging Face id>\", \"apple[:<locale>]\" or \"openrouter:<model id>[@Provider]\""
+                let allowed = field == "speech" ? "\"local:<Hugging Face id>\" or \"openrouter:<model id>[@Provider]\""
                     : (apple ? "\"apple\" or " : "") + "\"openrouter:<model id>[@Provider]\""
                 throw SetupError("\(id): \(field) must be " + allowed)
             }
         }
-        try check("speech", speech, apple: true)
+        try check("speech", speech, apple: false)
         try check("polish", polish, apple: true)
         if backup != nil && !isCloud { throw SetupError("\(id): a backup only works with cloud speech") }
         // `backup` is the one model field written bare; "openrouter:" there would be sent as part of the id.

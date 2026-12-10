@@ -217,7 +217,7 @@ final class PolishFallbackTests: XCTestCase {
 extension PolishFallbackTests {
     func testLatencyPlanCanNameItsOwnSetups() throws {
         let file = makeTempURL(self, "setups.json")
-        try #"{"setups": [{"id": "try", "title": "Try", "speech": "apple", "polish": "openrouter:m@A", "polishBackup": "openrouter:m@B", "polishBackupWait": 0.5, "prompt": "v4"}]}"#
+        try #"{"setups": [{"id": "try", "title": "Try", "speech": "local:test/qwen", "polish": "openrouter:m@A", "polishBackup": "openrouter:m@B", "polishBackupWait": 0.5, "prompt": "v4"}]}"#
             .write(to: file, atomically: true, encoding: .utf8)
         let plan = makeTempURL(self, "plan.json")
         try #"{"pause": 0, "timeout": 1, "trials": [], "setupsFile": "\#(file.path)"}"#.write(to: plan, atomically: true, encoding: .utf8)
