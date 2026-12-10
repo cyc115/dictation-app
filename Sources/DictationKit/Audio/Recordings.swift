@@ -97,9 +97,9 @@ final class DictationRecording {
     /// set a new one before this one is kept).
     private let note: RecordingNote?
 
-    init?(archive: RecordingArchive?, note: RecordingNote?) {
+    init?(archive: RecordingArchive?, note: RecordingNote?, keepsSamples: Bool = false) {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("dictation-\(UUID().uuidString).wav")
-        guard let recorder = try? WAVRecorder(url: url) else { return nil }
+        guard let recorder = try? WAVRecorder(url: url, keepsSamples: keepsSamples) else { return nil }
         self.recorder = recorder
         self.archive = archive
         self.note = note
@@ -111,6 +111,9 @@ final class DictationRecording {
 
     /// From the mic tap's thread (or a test).
     func append(_ buffer: AVAudioPCMBuffer) { recorder.append(buffer) }
+
+    /// The audio so far, from `from` (`WAVRecorder.samples`).
+    func samples(from: Int, count: Int) -> (samples: [Float], total: Int) { recorder.samples(from: from, count: count) }
 
     /// Closes the WAV so it can be read (uploaded).
     func finish() { recorder.finish() }
@@ -201,11 +204,15 @@ final class WAVRecorder {
     private let converter = FormatKeeper(format: AVAudioFormat(standardFormatWithSampleRate: WAVRecorder.sampleRate, channels: 1)!)
     private(set) var framesWritten: AVAudioFramePosition = 0
     private var finished = false
+    /// Set: the samples are also kept in memory, for `samples(from:count:)` (4 MB a minute).
+    private let keepsSamples: Bool
+    private var kept: [Float] = []
     /// append() runs on the audio thread, finish() on main.
     private let lock = NSLock()
 
-    init(url: URL) throws {
+    init(url: URL, keepsSamples: Bool = false) throws {
         self.url = url
+        self.keepsSamples = keepsSamples
         file = try AVAudioFile(forWriting: url, settings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: Self.sampleRate, AVNumberOfChannelsKey: 1,
             AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
@@ -229,5 +236,16 @@ final class WAVRecorder {
         guard let out = converter.conform(buffer), out.frameLength > 0 else { return }
         try? file.write(from: out)
         framesWritten += AVAudioFramePosition(out.frameLength)
+        if keepsSamples, let channel = out.floatChannelData?[0] {
+            kept.append(contentsOf: UnsafeBufferPointer(start: channel, count: Int(out.frameLength)))
+        }
+    }
+
+    /// Up to `count` samples from `from` of what's been recorded so far (only with `keepsSamples`),
+    /// and how many there are in all.
+    func samples(from: Int, count: Int) -> (samples: [Float], total: Int) {
+        lock.lock(); defer { lock.unlock() }
+        let start = min(from, kept.count)
+        return (Array(kept[start..<min(start + count, kept.count)]), kept.count)
     }
 }

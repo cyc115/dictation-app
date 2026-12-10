@@ -88,7 +88,7 @@ final class CoreFlowsTests: XCTestCase {
         XCTAssertEqual(setup.id, "max-speed")
         let local = try local(engine)
         XCTAssertEqual(MainActor.assumeIsolated { local.model.repo }, nano)
-        XCTAssertNil(local.routeTo)
+        XCTAssertEqual(MainActor.assumeIsolated { local.routeTo?.repo }, qwen, "Chinese goes to Qwen (downloaded here)")
         assertCloudPolish(polish)
         XCTAssertEqual(settings.commandDecider, "jev")
     }

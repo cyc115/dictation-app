@@ -9,8 +9,8 @@ final class RecordingSlot {
 
     /// A new recording, discarding any earlier one; nil when the file couldn't be made.
     @discardableResult
-    func begin(archive: RecordingArchive?, note: RecordingNote?) -> DictationRecording? {
-        let new = DictationRecording(archive: archive, note: note)
+    func begin(archive: RecordingArchive?, note: RecordingNote?, keepsSamples: Bool = false) -> DictationRecording? {
+        let new = DictationRecording(archive: archive, note: note, keepsSamples: keepsSamples)
         let old = lock.withLock { swap(new) }
         old?.discard()  // outside the lock: it's file I/O
         return new
@@ -20,6 +20,9 @@ final class RecordingSlot {
     func append(_ buffer: AVAudioPCMBuffer) {
         lock.withLock { recording?.append(buffer) }
     }
+
+    /// The recording in progress, to read its audio so far (nil when there's none).
+    var current: DictationRecording? { lock.withLock { recording } }
 
     /// Hands the recording over, leaving none.
     func take() -> DictationRecording? {

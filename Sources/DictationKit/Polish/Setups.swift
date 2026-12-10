@@ -316,7 +316,7 @@ struct DictationSetup: Codable, Hashable, Identifiable {
            "polishBackup": "openrouter:deepseek/deepseek-v4.1-flash@DeepInfra,Together", "polishBackupWait": 0.8,
            "prompt": "v7", "wrap": true},
           {"id": "max-speed", "title": "Max Speed",
-           "summary": "Fastest: speech on this Mac, cleanup in the cloud; needs internet. Weaker on Chinese.",
+           "summary": "Fastest: speech on this Mac, cleanup in the cloud; needs internet. Chinese goes to Offline's model once it's downloaded.",
            "speech": "local:mlx-community/cohere-transcribe-2.0-nano-8bit",
            "polish": "openrouter:deepseek/deepseek-v4.1-flash@Together,DeepInfra",
            "polishBackup": "openrouter:deepseek/deepseek-v4.1-flash@DeepInfra,Together", "polishBackupWait": 0.8,

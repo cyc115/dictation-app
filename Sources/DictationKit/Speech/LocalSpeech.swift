@@ -106,6 +106,19 @@ final class LocalSpeechModel: ObservableObject {
     /// (`echoed` true); if that pass fails, this throws: the echo is never the answer. `onEcho` runs
     /// before the second pass, so a caller knows of it even when that pass fails.
     func transcribe(wav: URL, context: SpeechContext = .none, onEcho: () -> Void = {}) async throws -> (text: String, echoed: Bool) {
+        let read = readSamples
+        return try await transcribe(samples: { try await Task.detached(priority: .userInitiated) { try read(wav) }.value },
+                                    context: context, onEcho: onEcho)
+    }
+
+    /// `transcribe(wav:)` on 16 kHz mono samples already in memory (the start of a dictation still
+    /// being recorded, `LocalEngine`'s early look).
+    func transcribe(samples: [Float], context: SpeechContext = .none) async throws -> String {
+        try await transcribe(samples: { samples }, context: context, onEcho: {}).text
+    }
+
+    private func transcribe(samples load: () async throws -> [Float], context: SpeechContext,
+                            onEcho: () -> Void) async throws -> (text: String, echoed: Bool) {
         lastUsed = now()
         switch state {
         case .notDownloaded, .failed:
@@ -120,8 +133,7 @@ final class LocalSpeechModel: ObservableObject {
         }
         try await prepare().value
         let context = runtime.takesContext ? context : .none  // Cohere Nano takes none: no echo to catch
-        let read = readSamples
-        let samples = try await Task.detached(priority: .userInitiated) { try read(wav) }.value
+        let samples = try await load()
         let maxTokens = Self.maxTokens(seconds: Double(samples.count) / 16_000)
         var text = try await runtime.transcribe(samples, maxTokens: maxTokens, context: context.prompt)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -330,6 +342,19 @@ final class LocalEngine: RecordingEngine, DictationEngine {
     /// (`LocalSpeechModel.transcribe`; set before `completion`). Its wait includes both passes.
     private(set) var lastEchoed = false
 
+    /// The early look (with `routeTo`): while you speak, `model` (Nano) hears each new `lookWindow`
+    /// seconds of the recording, `lookStride` apart; once it hears Chinese, stop goes straight to
+    /// `routeTo` (Qwen) without Nano transcribing it all first. On 200 of your recordings (Dec 9) the
+    /// first 2.5 s alone caught 90 of the 108 with Chinese, and no English one; what it misses still
+    /// goes to Qwen after Nano's full pass, as before. Each look takes Nano about 0.15 s.
+    static let lookWindow: TimeInterval = 3
+    static let lookStride: TimeInterval = 2.5
+    /// How often the early look checks for a new window (tests set a short one).
+    var lookInterval: TimeInterval = 0.25
+    private var looking: Task<Void, Never>?
+    private var heardChinese = false
+    override var keepsSamples: Bool { routeTo != nil }
+
     init(model: LocalSpeechModel) {
         self.model = model
     }
@@ -338,11 +363,46 @@ final class LocalEngine: RecordingEngine, DictationEngine {
                         onError: @escaping (String) -> Void) {
         MainActor.assumeIsolated { _ = model.prepare(); _ = routeTo?.prepare() }  // loads while you speak
         super.start(mics: mics, onLevel: onLevel, onMic: onMic, onError: onError)
+        startLooking()
+    }
+
+    /// Starts the early look on the recording in progress (`start` does; tests call it after `beginRecording`).
+    func startLooking() {
+        looking?.cancel()
+        heardChinese = false
+        guard routeTo != nil else { return }
+        let model = self.model, slot = recordings, interval = lookInterval
+        let window = Int(Self.lookWindow * WAVRecorder.sampleRate), stride = Int(Self.lookStride * WAVRecorder.sampleRate)
+        looking = Task { @MainActor [weak self] in
+            var from = 0
+            var recording: DictationRecording?
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(interval * 1e9))
+                guard !Task.isCancelled, let current = slot.current else { continue }
+                if current !== recording { (recording, from) = (current, 0) }  // a better mic started it afresh
+                let (samples, _) = current.samples(from: from, count: window)
+                guard samples.count == window else { continue }
+                if let heard = try? await model.transcribe(samples: samples), PolishGuard.hasCJK(heard) {
+                    self?.heardChinese = true
+                    return
+                }
+                from += stride
+            }
+        }
+    }
+
+    override func cancel() {
+        looking?.cancel()
+        looking = nil
+        super.cancel()
     }
 
     func stop(completion: @escaping (String) -> Void, failure: @escaping (String) -> Void) {
         lastAnswer = nil  // before silence can fail it: never the last dictation's answer
         lastEchoed = false
+        let looking = self.looking
+        looking?.cancel()  // no new look; one under way is waited for below (one Nano at a time)
+        self.looking = nil
         guard let recording = finishRecording(completion: completion, failure: failure) else { return }
         let model = self.model, routeTo = self.routeTo, context = self.context
         var info = RecordingInfo(date: Date(), model: MainActor.assumeIsolated { model.name }, transcript: "", seconds: recording.duration)
@@ -350,7 +410,9 @@ final class LocalEngine: RecordingEngine, DictationEngine {
             do {
                 let text: String
                 if let routeTo {
+                    await looking?.value
                     let routed = try await OnDeviceRoute.transcribe(wav: recording.url, nano: model, qwen: routeTo, context: context,
+                                                                    heardChinese: self?.heardChinese ?? false,
                                                                     onEcho: { self?.lastEchoed = true })
                     (text, info.model, info.routedFrom) = (routed.text, routed.answer.main, routed.answer.routedFrom)
                     self?.lastAnswer = routed.answer

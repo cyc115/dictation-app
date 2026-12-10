@@ -10,12 +10,14 @@ class RecordingEngine {
     var note: RecordingNote?
 
     let mic = MicCapture()
-    private let recordings = RecordingSlot()
+    let recordings = RecordingSlot()
+    /// Keep the audio in memory too while recording, to look at before you stop (`LocalEngine`).
+    var keepsSamples: Bool { false }
 
     /// Starts a new recording file. Called by `start`; tests call it directly with `record(_:)`
     /// to run the real stop path without a microphone.
     func beginRecording() -> Bool {
-        recordings.begin(archive: archive, note: note) != nil
+        recordings.begin(archive: archive, note: note, keepsSamples: keepsSamples) != nil
     }
 
     /// Appends audio to the current recording (from the mic tap's thread, or a test).

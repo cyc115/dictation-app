@@ -47,16 +47,24 @@ enum OnDeviceRoute {
         var echoed = false
     }
 
+    /// `heardChinese`: Nano already heard Chinese while you spoke (`LocalEngine`'s early look), so
+    /// Qwen goes first, and Nano transcribes only if Qwen fails.
     static func transcribe(wav: URL, nano: LocalSpeechModel, qwen: LocalSpeechModel, context: SpeechContext,
-                           onEcho: () -> Void = {}) async throws -> Result {
-        let heard = try await nano.transcribe(wav: wav).text
-        guard PolishGuard.hasCJK(heard) else { return Result(text: heard, answer: ModelAnswer(main: nano.name)) }
+                           heardChinese: Bool = false, onEcho: () -> Void = {}) async throws -> Result {
+        var heard: String?
+        if !heardChinese {
+            let text = try await nano.transcribe(wav: wav).text
+            guard PolishGuard.hasCJK(text) else { return Result(text: text, answer: ModelAnswer(main: nano.name)) }
+            heard = text
+        }
         do {
             let (text, echoed) = try await qwen.transcribe(wav: wav, context: context, onEcho: onEcho)
             return Result(text: text, answer: ModelAnswer(main: qwen.name, routedFrom: nano.name), echoed: echoed)
         } catch {
             qwen.log.notice("on-device speech: Nano heard Chinese, but Qwen failed (\(error.localizedDescription)); using Nano's text")
-            return Result(text: heard, answer: ModelAnswer(main: nano.name, failures: [.init(model: qwen.name, message: error.localizedDescription)]))
+            var text = heard ?? ""
+            if heard == nil { text = try await nano.transcribe(wav: wav).text }
+            return Result(text: text, answer: ModelAnswer(main: nano.name, failures: [.init(model: qwen.name, message: error.localizedDescription)]))
         }
     }
 }

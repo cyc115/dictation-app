@@ -197,7 +197,7 @@ In **Settings → Model**, pick a mode (speech model + polish model):
 | Mode | Speech | Polish | Notes |
 |---|---|---|---|
 | **Online** | Qwen3-ASR 1.7B, cloud | DeepSeek V4.1 Flash | Lowest memory and battery use; needs internet. Text in about 0.5 s. Handles mixed English/Chinese. |
-| **Max Speed** | Cohere Transcribe 2 Nano, on your Mac | DeepSeek V4.1 Flash | Fastest (speech 0.23 s vs 0.62 s in the cloud; polish 0.22 s vs 0.99 s on-device); needs internet. Weaker on Chinese. |
+| **Max Speed** | Cohere Transcribe 2 Nano, on your Mac | DeepSeek V4.1 Flash | Fastest (speech 0.23 s vs 0.62 s in the cloud; polish 0.22 s vs 0.99 s on-device); needs internet. Chinese goes to Qwen3-ASR on your Mac once downloaded (Nano listens while you speak, so a Chinese dictation waits for Qwen alone: 0.77 s). |
 | **Offline** | Qwen3-ASR 1.7B, on your Mac | Apple Intelligence | Everything stays on your Mac; works without internet. Text in about 1 s. Handles mixed English/Chinese. |
 
 With no internet (airplane mode, no Wi-Fi), a mode that needs it dictates with Offline until it's

@@ -192,7 +192,8 @@ final class ModesTests: XCTestCase {
         XCTAssertEqual(runtimes[qwen]?.log, ["load", "unload"], "and nothing loaded again")
     }
 
-    func testMaxSpeedKeepsNanoAndFreesQwen() async throws {
+    /// Max Speed sends what has Chinese in it to Qwen once it's downloaded, so it keeps both ready.
+    func testMaxSpeedKeepsNanoAndQwen() async throws {
         let settings = settingsWithModels()
         let keeper = LocalModelKeeper(settings: settings)
         let qwenModel = settings.localModelNamed(qwen)
@@ -201,7 +202,7 @@ final class ModesTests: XCTestCase {
         keeper.update()
         let nano = settings.localModelNamed(CohereNano.repo)
         try await nano.prepare().value
-        XCTAssertEqual([nano.state, qwenModel.state], [.ready, .onDisk])
+        XCTAssertEqual([nano.state, qwenModel.state], [.ready, .ready])
 
         settings.onDeviceSpeech = .qwen  // Offline's choice: Max Speed keeps its Nano
         keeper.update()

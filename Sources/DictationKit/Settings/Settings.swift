@@ -345,8 +345,15 @@ final class AppSettings: ObservableObject {
     /// The on-device speech model for a setup's `localModelID`: Cohere Nano in place of the On-device
     /// setup's Qwen when `onDeviceSpeech` is Nano or Auto, else the model it names.
     @MainActor func localModel(_ id: String) -> LocalSpeechModel { localModelNamed(onDeviceSpeech.first(for: id)) }
-    /// Where a dictation goes when `localModel`'s text has Chinese in it: Qwen in Auto, else nil.
-    @MainActor func routeModel(_ id: String) -> LocalSpeechModel? { onDeviceSpeech.route(for: id).map(localModelNamed) }
+    /// Where a dictation goes when `localModel`'s text has Chinese in it: Qwen in Auto, and in Max
+    /// Speed (Nano) once Qwen is downloaded (never a download of its own: 2.5 GB); else nil.
+    @MainActor func routeModel(_ id: String) -> LocalSpeechModel? {
+        if id == CohereNano.repo, let qwen = DictationSetup.onDevice.localModelID {
+            let model = localModelNamed(qwen)
+            return model.isDownloaded ? model : nil
+        }
+        return onDeviceSpeech.route(for: id).map(localModelNamed)
+    }
     static let openRouterAccount = "openrouter-api-key"
 
     var openRouterKey: String? { secrets.get(Self.openRouterAccount) }
