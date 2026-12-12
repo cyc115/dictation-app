@@ -398,7 +398,7 @@ final class DictationControllerTests: XCTestCase {
     func testOfflineDecidesEveryCommandLocallyWithoutAKey() {
         let controller = makeController()
         settings.setup = .onDevice
-        settings.commandModel = "deepseek/deepseek-v4.1-flash"
+        settings.commandModel = "~deepseek/deepseek-flash-latest"
         var models: [String] = []
         commands.makeDecider = { [unowned self] model, _ in models.append(model); return FakeDecider(decision: decision, log: decided) }
         controller.enter()

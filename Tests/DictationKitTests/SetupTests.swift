@@ -21,8 +21,8 @@ final class SetupTests: XCTestCase {
         XCTAssertTrue(DictationSetup.onDevice.polishesOnDevice, "nothing leaves the Mac")
         XCTAssertFalse(DictationSetup.onDevice.usesCloud)
         let flash = DictationSetup.cloudFlash
-        XCTAssertEqual(flash.polish, "openrouter:deepseek/deepseek-v4.1-flash@Together,DeepInfra")
-        XCTAssertEqual(flash.polishBackup, "openrouter:deepseek/deepseek-v4.1-flash@DeepInfra,Together",
+        XCTAssertEqual(flash.polish, "openrouter:~deepseek/deepseek-flash-latest@Together,DeepInfra")
+        XCTAssertEqual(flash.polishBackup, "openrouter:~deepseek/deepseek-flash-latest@DeepInfra,Together",
                        "the same model on another host: a backup answer is as good")
         XCTAssertFalse(DictationSetup.builtIns.contains { $0.polish.contains("gpt-oss") }, "DeepSeek beat it on every column")
     }
@@ -62,7 +62,7 @@ final class SetupTests: XCTestCase {
         var asked: (String, Bool)?
         let onDevice: (String, Bool) -> PolishBackend = { asked = ($0, $1); return FakePolish() }
         let cloud = try XCTUnwrap(DictationSetup.cloudFlash.polishBackend(apiKey: "sk-test", vocabulary: .none, onDevice: onDevice) as? OpenRouterPolish)
-        XCTAssertEqual(cloud.model, "deepseek/deepseek-v4.1-flash")
+        XCTAssertEqual(cloud.model, "~deepseek/deepseek-flash-latest")
         XCTAssertEqual(cloud.provider, "Together,DeepInfra")
         XCTAssertEqual(cloud.instructions, PolishPrompt.v7)
         XCTAssertTrue(cloud.wrap, "the transcript goes in <transcript> tags, as benchmarked")

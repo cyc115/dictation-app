@@ -5,8 +5,8 @@ import XCTest
 /// Settings → Show detailed analytics: recent dictations' waits and which models gave them.
 final class RecentLatencyTests: XCTestCase {
     static let flash = "qwen/qwen3-asr-1.7b", small = "qwen/qwen3-asr-0.6b"
-    static let together = "openrouter:deepseek/deepseek-v4.1-flash@Together,DeepInfra"
-    static let deepInfra = "openrouter:deepseek/deepseek-v4.1-flash@DeepInfra,Together"
+    static let together = "openrouter:~deepseek/deepseek-flash-latest@Together,DeepInfra"
+    static let deepInfra = "openrouter:~deepseek/deepseek-flash-latest@DeepInfra,Together"
     static let now = fixedDate(2026, 10, 18, 21, 17)
 
     /// A timed dictation `minutesAgo` before `now`. `speech` / `polish`: "main", "asked" (the backup
@@ -103,16 +103,16 @@ final class RecentLatencyTests: XCTestCase {
 
     func testLabels() {
         XCTAssertEqual(ModelAnswer.displayName(Self.flash), "qwen3-asr-1.7b")
-        XCTAssertEqual(ModelAnswer.displayName(Self.together), "deepseek-v4.1-flash · Together, DeepInfra")
+        XCTAssertEqual(ModelAnswer.displayName(Self.together), "deepseek-flash-latest · Together, DeepInfra")
         XCTAssertEqual(ModelAnswer.displayName("apple:on-device"), "Apple on-device")
         let rows = RecentLatency(Self.tonight, window: .thirtyMinutes, now: Self.now).rows
         XCTAssertEqual(rows.prefix(5).map { $0.parts.map(\.note) }, [
-            ["the backup; qwen3-asr-1.7b was late", "the backup; deepseek-v4.1-flash · Together, DeepInfra was late"],
+            ["the backup; qwen3-asr-1.7b was late", "the backup; deepseek-flash-latest · Together, DeepInfra was late"],
             ["backup qwen3-asr-0.6b asked too", nil], [nil, nil], ["backup qwen3-asr-0.6b asked too", nil],
-            ["the backup; qwen3-asr-1.7b was late", "backup deepseek-v4.1-flash · DeepInfra, Together asked too"]])
-        XCTAssertEqual(rows[0].parts.map(\.model), ["qwen3-asr-0.6b", "deepseek-v4.1-flash · DeepInfra, Together"], "who answered")
+            ["the backup; qwen3-asr-1.7b was late", "backup deepseek-flash-latest · DeepInfra, Together asked too"]])
+        XCTAssertEqual(rows[0].parts.map(\.model), ["qwen3-asr-0.6b", "deepseek-flash-latest · DeepInfra, Together"], "who answered")
         XCTAssertEqual(rows[2].details, "Spoke 8 s, waited 1.2 s\nTranscribing 1.0 s, qwen3-asr-1.7b\n"
-            + "Polishing 0.2 s, deepseek-v4.1-flash · Together, DeepInfra")
+            + "Polishing 0.2 s, deepseek-flash-latest · Together, DeepInfra")
         XCTAssertEqual(ModelAnswer(main: "a", backup: "b", byBackup: true).model, "b")
         XCTAssertEqual(ModelAnswer(main: "a", backup: "b").model, "a")
     }
@@ -185,7 +185,7 @@ final class RecentLatencyTests: XCTestCase {
     func testFailedRequestsBecomeTheLinesErrorDetail() throws {
         let latency = RecentLatency(Self.withErrors, window: .last25, now: Self.now)
         XCTAssertEqual(latency.rows[0].errors, "Speech · qwen3-asr-0.6b: No endpoints found for qwen/qwen3-asr-0.6b.")
-        XCTAssertEqual(latency.rows[1].errors, "Polish · deepseek-v4.1-flash · Together, DeepInfra: No answer within 6 s.\n"
+        XCTAssertEqual(latency.rows[1].errors, "Polish · deepseek-flash-latest · Together, DeepInfra: No answer within 6 s.\n"
             + "Polish gave up: your words were pasted unpolished.")
         XCTAssertNil(latency.rows[2].errors, "a clean dictation has no dot")
         let backup = try XCTUnwrap(latency.models.first { $0.model == Self.small && $0.isBackup })

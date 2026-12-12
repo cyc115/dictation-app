@@ -55,7 +55,7 @@ enum ReadAloudConfig {
 
     static let speechEndpoint = URL(string: "https://openrouter.ai/api/v1/audio/speech")!
     /// Cloud Flash's polish model, with its own instructions (`CleanForSpeech.txt`).
-    static let cleanupModel = SpeechRoute(stored: "deepseek/deepseek-v4.1-flash@Together,DeepInfra")
+    static let cleanupModel = SpeechRoute(stored: "~deepseek/deepseek-flash-latest@Together,DeepInfra")
     /// A cleanup that takes longer is given up: the raw chunk is read.
     static let cleanupTimeout: TimeInterval = 4
     /// A voice call that sends nothing for this long has failed.

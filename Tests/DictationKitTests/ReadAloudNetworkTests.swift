@@ -113,13 +113,13 @@ final class ReadAloudNetworkTests: XCTestCase {
         let cleaned = await cleaner.clean("~14 min")
         XCTAssertEqual(cleaned, Cleaned(text: "About fourteen minutes.", cost: 0.000123), "the cost from usage")
         let body = try XCTUnwrap(sent.all.first?.httpBody.flatMap(OpenRouter.json))
-        XCTAssertEqual(body["model"] as? String, "deepseek/deepseek-v4.1-flash")
+        XCTAssertEqual(body["model"] as? String, "~deepseek/deepseek-flash-latest")
         XCTAssertEqual((body["provider"] as? [String: Any])?["order"] as? [String], ["Together", "DeepInfra"])
         XCTAssertEqual((body["reasoning"] as? [String: Any])?["enabled"] as? Bool, false, "thinking off")
         let messages = try XCTUnwrap(body["messages"] as? [[String: Any]])
         XCTAssertTrue((messages[0]["content"] as? String)?.contains("a link to <site name>") ?? false, "CleanForSpeech.txt")
         XCTAssertEqual(messages[1]["content"] as? String, "~14 min")
-        XCTAssertTrue(lines.at(.info).first?.hasPrefix("cleanup deepseek/deepseek-v4.1-flash@Together,DeepInfra: 7 chars → 23 in ") ?? false)
+        XCTAssertTrue(lines.at(.info).first?.hasPrefix("cleanup ~deepseek/deepseek-flash-latest@Together,DeepInfra: 7 chars → 23 in ") ?? false)
         XCTAssertTrue(lines.at(.info).first?.hasSuffix(", $0.000123") ?? false, "\(lines.all)")
     }
 

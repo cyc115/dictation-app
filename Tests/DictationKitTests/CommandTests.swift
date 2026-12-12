@@ -229,9 +229,9 @@ final class CommandTests: XCTestCase {
 
     func testAChatModelIsToldTheCommandsAndLimitedToThem() throws {
         let commands = [Command.pressReturn, Command.parse(brightness, script: URL(fileURLWithPath: "/tmp/brightness.py"))!]
-        let request = ChatDecider.request("brighter", among: commands, model: "deepseek/deepseek-v4.1-flash", apiKey: "k")
+        let request = ChatDecider.request("brighter", among: commands, model: "~deepseek/deepseek-flash-latest", apiKey: "k")
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: request.httpBody!) as? [String: Any])
-        XCTAssertEqual(body["model"] as? String, "deepseek/deepseek-v4.1-flash")
+        XCTAssertEqual(body["model"] as? String, "~deepseek/deepseek-flash-latest")
         let messages = try XCTUnwrap(body["messages"] as? [[String: String]])
         XCTAssertTrue(messages[0]["content"]!.contains("- brightness: Set the screen brightness.. Choices: +10 = a bit brighter; 50 = half"))
         XCTAssertTrue(messages[0]["content"]!.contains(CommandDecision.heard))
@@ -991,7 +991,7 @@ final class CommandTests: XCTestCase {
         mode.running = { ["Ghostty", "Safari", "WeChat"] }
         mode.pressReturn = {}
         mode.openApp = { _ in }
-        for model in ["jev", "deepseek/deepseek-v4.1-flash"] {
+        for model in ["jev", "~deepseek/deepseek-flash-latest"] {
         for (said, expected) in [("make the screen a bit brighter", "brightness +10"), ("把亮度调到一半", "brightness 50"),
                                  ("声音小一点", "volume -10"), ("mute", "volume mute"), ("send it", "return"),
                                  ("打开 Safari", "open Safari"), ("play music", "media-control play-pause"),

@@ -85,8 +85,8 @@ let noCustomSetups = URL(fileURLWithPath: "/nonexistent/DictationAppTests/setups
 let otherCloudSetup = try! JSONDecoder().decode(DictationSetup.self, from: Data("""
     {"id": "cloud-muse", "title": "Cloud Muse",
      "speech": "openrouter:meta/muse-voice-transcribe-1.0", "backup": "qwen/qwen3-asr-1.7b", "backupWait": 4,
-     "polish": "openrouter:deepseek/deepseek-v4.1-flash@Together,DeepInfra",
-     "polishBackup": "openrouter:deepseek/deepseek-v4.1-flash@DeepInfra,Together", "polishBackupWait": 0.8,
+     "polish": "openrouter:~deepseek/deepseek-flash-latest@Together,DeepInfra",
+     "polishBackup": "openrouter:~deepseek/deepseek-flash-latest@DeepInfra,Together", "polishBackupWait": 0.8,
      "prompt": "v7", "wrap": true}
     """.utf8))
 

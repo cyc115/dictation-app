@@ -71,7 +71,7 @@ struct FailedDictation: Codable, Identifiable, Equatable {
 /// Which model gave a dictation's transcript or polish: the setup's main model, or the backup asked
 /// when the main one was late or failed ("Backup model when slow").
 struct ModelAnswer: Codable, Equatable {
-    /// The setup's model, e.g. "qwen/qwen3-asr-1.7b" or "openrouter:deepseek/deepseek-v4.1-flash@Together".
+    /// The setup's model, e.g. "qwen/qwen3-asr-1.7b" or "openrouter:~deepseek/deepseek-flash-latest@Together".
     var main: String
     /// The backup, when it was asked too; nil when the main model answered within its wait.
     var backup: String?
@@ -95,7 +95,7 @@ struct ModelAnswer: Codable, Equatable {
     /// The model whose answer was used.
     var model: String { byBackup ? backup ?? main : main }
 
-    /// A model id for display: "qwen3-asr-1.7b", "deepseek-v4.1-flash · Together, DeepInfra".
+    /// A model id for display: "qwen3-asr-1.7b", "deepseek-flash-latest · Together, DeepInfra".
     static func displayName(_ id: String) -> String {
         if id.hasPrefix("apple:") { return "Apple on-device" }
         if id.hasPrefix("local:") { return (id.split(separator: "/").last.map(String.init) ?? id) + " · on this Mac" }

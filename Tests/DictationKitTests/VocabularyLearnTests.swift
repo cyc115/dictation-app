@@ -25,18 +25,18 @@ final class VocabularyPolishTests: XCTestCase {
     func testForwardsPrepareAndName() {
         let log = EventLog()
         let inner = FakePolish(log: log)
-        inner.name = "openrouter:deepseek/deepseek-v4.1-flash"
+        inner.name = "openrouter:~deepseek/deepseek-flash-latest"
         let wrapped = VocabularyPolish(backend: inner, vocabulary: claude)
         wrapped.prepare()
         XCTAssertEqual(log.events, ["prepare"])
-        XCTAssertEqual(wrapped.name, "openrouter:deepseek/deepseek-v4.1-flash")
+        XCTAssertEqual(wrapped.name, "openrouter:~deepseek/deepseek-flash-latest")
         XCTAssertEqual(PolishService(backend: wrapped).backend.name, inner.name)
     }
 
     /// A tune counts what its student calls cost: the meter has to reach the model inside the wrapper.
     func testForwardsTheUsageMeter() throws {
         let meter = UsageMeter()
-        let model = OpenRouterPolish(model: "deepseek/deepseek-v4.1-flash", apiKey: "k")
+        let model = OpenRouterPolish(model: "~deepseek/deepseek-flash-latest", apiKey: "k")
         let metered = try XCTUnwrap(VocabularyPolish(backend: model, vocabulary: claude).metered(by: meter) as? VocabularyPolish)
         XCTAssertTrue((metered.backend as? OpenRouterPolish)?.meter === meter)
     }

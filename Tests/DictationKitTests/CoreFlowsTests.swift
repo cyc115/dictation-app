@@ -10,8 +10,8 @@ import XCTest
 final class CoreFlowsTests: XCTestCase {
     private let qwen = "mlx-community/Qwen3-ASR-1.7B-8bit"
     private let nano = "mlx-community/cohere-transcribe-2.0-nano-8bit"
-    private let cloudPolish = "openrouter:deepseek/deepseek-v4.1-flash@Together,DeepInfra"
-    private let cloudPolishBackup = "openrouter:deepseek/deepseek-v4.1-flash@DeepInfra,Together"
+    private let cloudPolish = "openrouter:~deepseek/deepseek-flash-latest@Together,DeepInfra"
+    private let cloudPolishBackup = "openrouter:~deepseek/deepseek-flash-latest@DeepInfra,Together"
 
     /// Every on-device model is on disk (so Offline can stand in without internet), and none loads.
     private func makeController(key: String? = "sk-test", onDeviceSpeech: OnDeviceSpeech = .qwen)

@@ -4,7 +4,7 @@ import Foundation
 /// the command that already does it. Its instructions are WriteCommand.txt, with the commands filled
 /// in; `bench/suite.py create` asks the same and runs the scripts (about 0.7 s, all of them working).
 struct CommandWriter {
-    static let model = "deepseek/deepseek-v4.1-flash"
+    static let model = "~deepseek/deepseek-flash-latest"
     static let providers = ["Together", "DeepInfra"]
     static let instructions = Bundle.module.url(forResource: "WriteCommand", withExtension: "txt")
         .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""

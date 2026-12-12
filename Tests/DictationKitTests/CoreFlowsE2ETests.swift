@@ -125,13 +125,13 @@ final class CoreFlowsE2ETests: XCTestCase {
         settings.setup = .cloudFlash
         dictate(controller)
         XCTAssertEqual(transcription.asked.map(\.model), ["qwen/qwen3-asr-1.7b@PrimeIntellect"])
-        XCTAssertEqual(polishModelsAsked, ["deepseek/deepseek-v4.1-flash"])
+        XCTAssertEqual(polishModelsAsked, ["~deepseek/deepseek-flash-latest"])
         XCTAssertEqual(pasted, ["Send it to the docs folder."])
         let entry = try XCTUnwrap(history.entries.first)
         XCTAssertEqual(entry.setup, "cloud-flash")
         XCTAssertEqual(entry.raw, "send it to the docs folder")
         XCTAssertEqual(entry.transcribedBy?.main, "qwen/qwen3-asr-1.7b@PrimeIntellect")
-        XCTAssertEqual(entry.polishedBy?.main, "openrouter:deepseek/deepseek-v4.1-flash@Together,DeepInfra")
+        XCTAssertEqual(entry.polishedBy?.main, "openrouter:~deepseek/deepseek-flash-latest@Together,DeepInfra")
     }
 
     func testMaxSpeedHearsWithNanoHereAndPolishesInTheCloud() throws {
@@ -139,7 +139,7 @@ final class CoreFlowsE2ETests: XCTestCase {
         settings.setup = .maxSpeed
         dictate(controller)
         XCTAssertTrue(transcription.asked.isEmpty, "no upload")
-        XCTAssertEqual(polishModelsAsked, ["deepseek/deepseek-v4.1-flash"])
+        XCTAssertEqual(polishModelsAsked, ["~deepseek/deepseek-flash-latest"])
         XCTAssertEqual(pasted, ["Send it to the docs folder."])
         let entry = try XCTUnwrap(history.entries.first)
         XCTAssertEqual(entry.setup, "max-speed")
