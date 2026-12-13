@@ -56,6 +56,8 @@ struct UsageEvent: Codable, Equatable {
     var sent: Bool?
     /// The History entry, so a correction or capture can be matched to its dictation.
     var entry: UUID?
+    /// Started as a command, switched to a dictation with the Dictate key.
+    var fromCommand: Bool?
 
     // command
     var command: String?

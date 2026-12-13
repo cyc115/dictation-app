@@ -88,6 +88,17 @@ class OverlayWindow {
         if warmingUp { startAnimation() }
     }
 
+    /// A command recording carried on as a dictation (the Dictate key pressed during it): white bars
+    /// and edge, and the mic's name back in the caption (unless it still says the mic is starting).
+    func showDictation() {
+        guard mode == .listening, isCommand else { return }
+        isCommand = false
+        waveform.tint = .white
+        if !state.isWarmingUp { setMicName(micName) }
+        present(.listening)
+        applyLook()
+    }
+
     /// The mic sent its first real audio: if the pill was showing the wait, it flashes green; any
     /// red "no audio" glow goes.
     func micLive() {

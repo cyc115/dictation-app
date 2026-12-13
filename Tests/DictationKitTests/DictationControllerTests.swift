@@ -382,14 +382,85 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertEqual(controller.overlay.label.stringValue, "Brightness didn’t work\nNo display whose brightness macOS can set")
     }
 
-    func testTheDictationButtonDoesNothingDuringACommand() {
+    /// A command started by mistake: the dictation button switches it to a dictation, which keeps
+    /// recording (what was said before counts) and is pasted, not run, when stopped.
+    func testTheDictationButtonSwitchesACommandToADictation() {
         let controller = makeController()
         settings.setOpenRouterKey("test-key")
+        engine.text = "hello there"
+        controller.enter()
+        XCTAssertEqual(controller.kind, .command)
+        controller.toggle()
+        XCTAssertTrue(controller.dictating, "still recording")
+        XCTAssertEqual(controller.kind, .text)
+        XCTAssertFalse(controller.overlay.isCommand, "the pill turns white")
+        XCTAssertEqual(engine.cancelled, 0, "the same recording carries on")
+        controller.toggle()
+        waitUntil { !controller.isBusy }
+        XCTAssertEqual(pasted, ["hello there"])
+        XCTAssertEqual(keys, ["paste:hello there"], "pasted, not sent")
+        XCTAssertEqual(ran, [], "no command runs")
+        XCTAssertEqual(decided.events, ["prepare"], "nor is one decided")
+        XCTAssertEqual(history.commands, [])
+        XCTAssertEqual(history.entries.map(\.text), ["hello there"])
+    }
+
+    /// Hold mode: the Dictate key's press during a command switches it; its release stops and pastes.
+    func testHoldingTheDictateKeyDuringACommandSwitchesIt() {
+        let controller = makeController()
+        settings.setOpenRouterKey("test-key")
+        engine.text = "hello there"
+        controller.enter()
+        controller.start()
+        XCTAssertEqual(controller.kind, .text)
+        controller.stop()
+        waitUntil { !controller.isBusy }
+        XCTAssertEqual(pasted, ["hello there"])
+        XCTAssertEqual(ran, [])
+    }
+
+    /// After the switch, Enter stops it and sends it, as for any dictation.
+    func testEnterSendsACommandSwitchedToADictation() {
+        let controller = makeController()
+        settings.setOpenRouterKey("test-key")
+        engine.text = "hello there"
         controller.enter()
         controller.toggle()
-        XCTAssertTrue(controller.dictating, "only the Enter button (or ✓) runs it")
-        controller.cancel()
-        XCTAssertEqual(decided.events, ["prepare"])
+        controller.enter()
+        waitUntil { !controller.isBusy && keys.count == 2 }
+        XCTAssertEqual(pasted, ["hello there"])
+        XCTAssertEqual(keys, ["paste:hello there", "return"])
+        XCTAssertEqual(ran, [])
+    }
+
+    /// Switched, it's polished, and the speech model hears your terms instead of the command words.
+    func testACommandSwitchedToADictationIsPolishedAndLosesTheCommandWords() {
+        let controller = makeController()
+        settings.setOpenRouterKey("test-key")
+        settings.polishEnabled = true
+        var polished = 0
+        controller.makePolish = { _, _ in polished += 1; return PolishService(backend: FakePolish(delay: 0, log: EventLog())) }
+        controller.enter()
+        XCTAssertEqual(polished, 0)
+        XCTAssertTrue(engine.context.words.contains("press Enter"))
+        controller.toggle()
+        XCTAssertEqual(polished, 1, "readied at the switch")
+        XCTAssertEqual(engine.context, .none)
+        controller.toggle()
+        waitUntil { !controller.isBusy }
+        XCTAssertEqual(history.entries.count, 1)
+        XCTAssertEqual(ran, [])
+    }
+
+    /// A dictation doesn't switch back: the dictation button just stops it.
+    func testTheDictationButtonDuringADictationStillStopsIt() {
+        let controller = makeController()
+        controller.start()
+        controller.becomeDictation()
+        XCTAssertEqual(controller.kind, .text)
+        controller.toggle()
+        XCTAssertFalse(controller.dictating)
+        waitUntil { !controller.isBusy }
     }
 
     /// Offline decides commands on this Mac: command mode works with no key, and every command goes
