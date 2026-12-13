@@ -80,6 +80,8 @@ final class DictationController {
         /// The polish half of its kept-recording JSON (nil unless Keep recordings is on).
         let note: RecordingNote?
         let started: Date
+        /// Started as a command, then switched to a dictation (`becomeDictation`).
+        var fromCommand = false
     }
     /// The dictation in progress.
     private var current: Dictation?
@@ -151,9 +153,28 @@ final class DictationController {
         onIdle()
     }
 
-    /// The dictation button (or a hotkey tap). Ignored during a command: the Enter button runs it.
+    /// The dictation button (or a hotkey tap). During a command it switches it to a dictation, which
+    /// carries on recording (`becomeDictation`); the Enter button runs a command.
     func toggle() {
-        if dictating { if kind.stopsWithDictationButton { stop() } } else { start() }
+        if dictating { if kind.stopsWithDictationButton { stop() } else { becomeDictation() } } else { start() }
+    }
+
+    /// The Dictate key or button during a command: it carries on as a dictation, with what you've
+    /// said so far, polished and pasted like any other once you stop it. For a command started by
+    /// mistake (the Command & Enter key pressed instead of Dictate). The recording itself, with Keep
+    /// recordings on, stays in Recordings/Commands: it was opened there when the command started.
+    func becomeDictation() {
+        guard dictating, let command = current, command.kind == .command else { return }
+        vocabulary.reloadIfChanged()
+        let kind = DictationKind.text
+        let terms = kind.usesVocabulary ? vocabulary.vocabulary() : .none
+        // Read when it transcribes, after the stop: the command's words go, your terms come in.
+        command.engine.context = Self.speechHint(terms, setup: command.setup, enabled: settings.vocabularySpeechHint)
+        let polisher = settings.polishEnabled && kind.polishes ? makePolish(command.setup, terms) : nil
+        polisher?.prepare()
+        current = Dictation(kind: kind, engine: command.engine, setup: command.setup, chosen: command.chosen, polisher: polisher,
+                            vocabulary: terms, note: command.note, started: command.started, fromCommand: true)
+        overlay.showDictation()
     }
 
     /// The mouse's Enter button: during a dictation, stop it and press Return once the text is
@@ -175,7 +196,11 @@ final class DictationController {
     }
 
     func start(_ kind: DictationKind = .text) {
-        guard !dictating else { return }
+        // Hold mode's key-down during a command: it carries on as a dictation, and the key-up stops it.
+        guard !dictating else {
+            if kind == .text { becomeDictation() }
+            return
+        }
         editWatcher?.endNow()  // the last dictation's watch ends on what it has; no read here
         // Without internet, a mode that needs it dictates with Offline (and History records Offline).
         let setup = MainActor.assumeIsolated { settings.effectiveSetup }
@@ -455,9 +480,11 @@ final class DictationController {
                                              transcribeSeconds: transcribed, polishSeconds: polish?.seconds,
                                              transcribedBy: transcribedBy, polishedBy: polish?.by)
                 if let polish { note?.polished(text, seconds: polish.seconds, error: polish.error) }
-                self.settings.usage.record(.dictation(mode: setup.id, chosen: dictation.chosen, spoke: duration, transcribe: transcribed,
-                                                      polish: polish?.seconds, speech: transcribedBy, polished: polish?.by,
-                                                      text: text, sent: delivery.send, entry: entry))
+                var event = UsageEvent.dictation(mode: setup.id, chosen: dictation.chosen, spoke: duration, transcribe: transcribed,
+                                                 polish: polish?.seconds, speech: transcribedBy, polished: polish?.by,
+                                                 text: text, sent: delivery.send, entry: entry)
+                if dictation.fromCommand { event.fromCommand = true }
+                self.settings.usage.record(event)
                 self.vocabulary.recordUses(uses)
                 // Sent text is gone from the box; text taken back by GoBack isn't where you are; one not
                 // in History has nowhere to keep a capture.
