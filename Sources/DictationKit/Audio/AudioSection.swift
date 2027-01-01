@@ -10,12 +10,9 @@ struct AudioSection: View {
         Section {
             SettingRow("Microphone", "Choose the microphone used to capture your voice.") {
                 Picker("Microphone", selection: $settings.microphoneUID) {
-                    Text("System default").tag("")
-                    if !settings.microphoneUID.isEmpty,
-                       !microphones.contains(where: { $0.uid == settings.microphoneUID }) {
-                        Text("Disconnected device").tag(settings.microphoneUID)
+                    ForEach(MicChoice.all(chosen: settings.microphoneUID, connected: microphones), id: \.uid) {
+                        Text($0.name).tag($0.uid)
                     }
-                    ForEach(microphones, id: \.uid) { Text($0.name).tag($0.uid) }
                 }
             }
             SettingRow("Intelligent mic selection",
