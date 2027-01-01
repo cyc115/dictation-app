@@ -188,6 +188,7 @@ keeps the app's permissions when you rebuild. Then grant two permissions:
 | Dictate and send | Command & Enter (mouse Button 6, or a key you set) while dictating: stops, pastes, presses Return |
 | Run a command | Command & Enter when not dictating, speak, press it again |
 | Toggle AI polish | Menu bar 🎙 → **AI polish** |
+| Choose the mic | Menu bar 🎙 → **Microphone** (or Settings → Audio) |
 | Insights | Menu bar 🎙 → **Insights…** |
 | History | Menu bar 🎙 → **History…** (⌘Y) |
 | Settings | Menu bar 🎙 → **Settings…** (⌘,) |

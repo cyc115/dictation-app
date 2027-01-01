@@ -27,6 +27,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// "Online — using Offline (no internet)", only while that's so.
     private var fallbackItem: NSMenuItem!
     private var updateItem: NSMenuItem!
+    private lazy var micMenu = MicMenu(settings: settings)
     private var hotkey: HotkeyManager?
     private let overlay = OverlayWindow()
     private let injector = TextInjector()
@@ -143,6 +144,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         polishItem = NSMenuItem(title: "AI polish", action: #selector(togglePolish), keyEquivalent: "")
         polishItem.target = self
         menu.addItem(polishItem)
+        menu.addItem(micMenu.item)
         menu.addItem(.separator())
         for (title, action, key) in [("Insights…", #selector(openHome), ""),
                                      ("History…", #selector(openHistory), "y"),

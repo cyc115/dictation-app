@@ -33,11 +33,17 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .onTabShown {
-            let found = AudioDevices.inputDevices()
-            if found != microphones { microphones = found }
+            refreshMicrophones()
             settings.refreshLoginItem()
             settings.reloadSetups()
         }
+        // Chosen from the menu bar menu while Settings is open: it may have been plugged in since.
+        .onChange(of: settings.microphoneUID) { refreshMicrophones() }
+    }
+
+    private func refreshMicrophones() {
+        let found = AudioDevices.inputDevices()
+        if found != microphones { microphones = found }
     }
 }
 
